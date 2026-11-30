@@ -30,8 +30,6 @@ private object Palette {
 
 private enum class Page(val title: String) {
     HOME("Home"),
-    JAVA("Java Edition"),
-    BEDROCK("Bedrock Edition"),
     VERSION("Version Manager"),
     MODS("Mods & Modpacks"),
     WORLDS("Worlds / Maps"),
@@ -69,9 +67,7 @@ class MainActivity : Activity() {
         gap(18)
         when (page) {
             Page.HOME -> homePage()
-            Page.JAVA -> javaPage()
-            Page.BEDROCK -> bedrockPage()
-            Page.VERSION -> managerPage("Version Manager", "Install & Manage", "Java engine integration is not bundled in this BETA. Bedrock version details are managed by the official Minecraft app.")
+            Page.VERSION -> managerPage("Version Manager", "Install & Manage", "Use the installed Cubiq or LeviLauncher engine to manage game versions.")
             Page.MODS -> managerPage("Mods & Modpacks", "Easy Mods & Manage", "No modpacks are imported. Java mod installation is unavailable until a Java engine is integrated.")
             Page.WORLDS -> managerPage("Worlds / Maps", "1 Click Play", "World browsing and import are not enabled in this BETA. Your Minecraft data is not modified.")
             Page.SKINS -> managerPage("Skins & Capes", "Show Your Style", "Skin and cape management is not enabled in this BETA. Sign in or manage content through official Minecraft services.")
@@ -105,7 +101,7 @@ class MainActivity : Activity() {
 
     private fun addNavigation() {
         val nav = horizontal()
-        listOf(Page.HOME, Page.JAVA, Page.BEDROCK, Page.VERSION, Page.SETTINGS).forEach { page ->
+        listOf(Page.HOME, Page.VERSION, Page.SETTINGS).forEach { page ->
             nav.addView(actionButton(page.title, page == Page.HOME, small = true) {
                 showPage(page)
             }, LinearLayout.LayoutParams(-2, dp(40)).apply { rightMargin = dp(7) })
@@ -117,7 +113,9 @@ class MainActivity : Activity() {
         screen.addView(card {
             gravity = Gravity.CENTER
             addView(badge("BETA VERSION", Palette.green, Palette.background))
-            gap(10)
+            gap(8)
+            addView(CharacterBackdrop(this@MainActivity), LinearLayout.LayoutParams(-1, dp(138)))
+            gap(8)
             addView(label("PLAY IN YOUR WAY", 30, Palette.green, true).apply {
                 gravity = Gravity.CENTER
             })
@@ -126,10 +124,14 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
             })
             gap(16)
-            addView(actionButton("JAVA EDITION", true) { showPage(Page.JAVA) },
+            addView(actionButton("JAVA", true) {
+                showEngineResult(CubiqEngine().launch(this@MainActivity))
+            },
                 LinearLayout.LayoutParams(-1, dp(52)))
             gap(8)
-            addView(actionButton("BEDROCK EDITION", true) { showPage(Page.BEDROCK) },
+            addView(actionButton("BEDROCK", true) {
+                showEngineResult(LeviLauncherEngine.launch(this@MainActivity))
+            },
                 LinearLayout.LayoutParams(-1, dp(52)))
         })
         gap(12)
@@ -138,86 +140,9 @@ class MainActivity : Activity() {
             "You are using BETA version. Some features may be in testing."
         ))
         gap(18)
-        sectionTitle("CHOOSE YOUR EDITION")
-        gap(8)
-        screen.addView(editionCard("JAVA EDITION", "Launcher engine integration is not bundled in this BETA.", Page.JAVA))
-        gap(9)
-        screen.addView(editionCard("BEDROCK EDITION", "Launch the official Minecraft app installed on your device.", Page.BEDROCK))
-        gap(18)
-        sectionTitle("INSTANCES")
-        gap(8)
-        listOf("Survive World", "SkyBlock", "Adventure Rock", "Creative Build").forEach { world ->
-            screen.addView(card {
-                val row = horizontal().apply { gravity = Gravity.CENTER_VERTICAL }
-                row.addView(label(world, 16, Palette.white, true), LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(actionButton("PLAY", true, small = true) {
-                    showPage(Page.BEDROCK)
-                }, LinearLayout.LayoutParams(-2, dp(40)))
-                addView(row)
-                addView(label("Open Bedrock Edition to select or create a world.", 12, Palette.muted))
-            })
-            gap(8)
-        }
-        gap(10)
-        sectionTitle("AMAZING FEATURES")
-        gap(8)
-        val features = listOf(
-            "Java Edition Support", "Bedrock Edition Support", "Mods & Modpacks",
-            "Worlds / Maps", "Skins & Capes", "Shaders Support", "Resource Packs",
-            "Version Manager", "Enhancements & Bugfixes", "Mouse & Keyboard"
-        )
-        features.chunked(2).forEach { pair ->
-            val row = horizontal()
-            pair.forEach { feature ->
-                row.addView(card {
-                    addView(label(feature, 13, Palette.white, true))
-                }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(7) })
-            }
-            screen.addView(row)
-            gap(7)
-        }
-        gap(10)
         sectionTitle("MANAGERS")
         gap(8)
         addManagerGrid()
-    }
-
-    private fun javaPage() {
-        screen.addView(sectionTitleView("JAVA EDITION"))
-        gap(8)
-        screen.addView(infoCard(
-            "ENGINE STATUS",
-            "Cubiq Launcher is credited below, but its source code and runtime are not bundled in this independent BETA project. Java launch is unavailable until a compatible engine is integrated."
-        ))
-        gap(12)
-        screen.addView(card {
-            addView(label("Minecraft Java", 19, Palette.white, true))
-            gap(6)
-            addView(label("No game files are included. This app does not download Minecraft or third-party launcher code.", 14, Palette.muted))
-            gap(14)
-            addView(actionButton("CHECK JAVA ENGINE", true) {
-                showEngineResult(CubiqEngine().launch(this))
-            })
-        })
-    }
-
-    private fun bedrockPage() {
-        screen.addView(sectionTitleView("BEDROCK EDITION"))
-        gap(8)
-        screen.addView(infoCard(
-            "OFFICIAL APP LAUNCH",
-            "This button opens the installed Minecraft Bedrock app (com.mojang.minecraftpe). It does not unlock, modify, or install Minecraft."
-        ))
-        gap(12)
-        screen.addView(card {
-            addView(label("Ready to play?", 19, Palette.white, true))
-            gap(6)
-            addView(label("Minecraft must already be installed from an official source.", 14, Palette.muted))
-            gap(14)
-            addView(actionButton("LAUNCH MINECRAFT", true) {
-                showEngineResult(LeviLauncherUnlocked.launch(this))
-            })
-        })
     }
 
     private fun managerPage(title: String, subtitle: String, detail: String) {
@@ -292,7 +217,7 @@ class MainActivity : Activity() {
             val credits = label(
                 "MADE BY HAMID | MADE IN PAKISTAN - Main Developer - BETA Owner\n\n" +
                     "Java Engine: Cubiq Launcher by VivxKumar07 - https://github.com/VivxKumar07/Cubiq-Launcher\n\n" +
-                    "Bedrock Engine: Levi Launcher Unlocked / LeviLaunchroid by LiteLDev - https://github.com/LiteLDev/LeviLaunchroid\n\n" +
+                    "Bedrock Engine: LeviLauncher-Android by LiteLDev - https://github.com/LiteLDev/LeviLauncher-Android\n\n" +
                     "Minecraft by Mojang Studios / Microsoft - Elder Launcher is NOT affiliated with Mojang\n\n" +
                     "License: GPL-3.0 - https://www.gnu.org/licenses/gpl-3.0.html - Keep all original license headers",
                 13,
@@ -332,16 +257,6 @@ class MainActivity : Activity() {
             screen.addView(row)
             gap(9)
         }
-    }
-
-    private fun editionCard(title: String, detail: String, page: Page): View = card {
-        addView(label(title, 17, Palette.white, true))
-        gap(5)
-        addView(label(detail, 13, Palette.muted))
-        gap(12)
-        addView(actionButton("OPEN ${if (page == Page.JAVA) "JAVA" else "BEDROCK"}", true, small = true) {
-            showPage(page)
-        })
     }
 
     private fun addFooter() {
@@ -496,5 +411,66 @@ private class BrandMark(context: android.content.Context) : View(context) {
         }
         canvas.drawPath(smile, paint)
         paint.style = Paint.Style.FILL
+    }
+}
+
+private class CharacterBackdrop(context: android.content.Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val scale = minOf(width / 180f, height / 108f)
+        val left = (width - 180f * scale) / 2f
+        val top = (height - 108f * scale) / 2f
+
+        fun block(x: Float, y: Float, blockWidth: Float, blockHeight: Float, color: Int) {
+            paint.color = color
+            canvas.drawRect(
+                left + x * scale,
+                top + y * scale,
+                left + (x + blockWidth) * scale,
+                top + (y + blockHeight) * scale,
+                paint
+            )
+        }
+
+        val skin = 0xFFD8A477.toInt()
+        val hair = 0xFF493125.toInt()
+        val shirtBlue = 0xFF3676B8.toInt()
+        val pantsBlue = 0xFF263F78.toInt()
+        val hairOrange = 0xFFE58A3A.toInt()
+        val shirtGreen = 0xFF6D9B3D.toInt()
+        val pantsBrown = 0xFF684A35.toInt()
+        val eyes = 0xFF252525.toInt()
+
+        block(25f, 4f, 30f, 29f, skin)
+        block(25f, 4f, 30f, 7f, hair)
+        block(25f, 11f, 5f, 8f, hair)
+        block(50f, 11f, 5f, 8f, hair)
+        block(32f, 17f, 4f, 4f, eyes)
+        block(44f, 17f, 4f, 4f, eyes)
+        block(37f, 25f, 7f, 3f, 0xFF9A4F47.toInt())
+        block(20f, 36f, 40f, 30f, shirtBlue)
+        block(12f, 38f, 8f, 27f, skin)
+        block(60f, 38f, 8f, 27f, skin)
+        block(22f, 66f, 17f, 36f, pantsBlue)
+        block(41f, 66f, 17f, 36f, pantsBlue)
+        block(18f, 101f, 21f, 5f, hair)
+        block(41f, 101f, 21f, 5f, hair)
+
+        block(112f, 4f, 30f, 29f, skin)
+        block(108f, 4f, 34f, 8f, hairOrange)
+        block(108f, 12f, 7f, 29f, hairOrange)
+        block(135f, 12f, 7f, 29f, hairOrange)
+        block(119f, 17f, 4f, 4f, eyes)
+        block(131f, 17f, 4f, 4f, eyes)
+        block(124f, 25f, 7f, 3f, 0xFF9A4F47.toInt())
+        block(108f, 38f, 38f, 28f, shirtGreen)
+        block(101f, 39f, 8f, 26f, skin)
+        block(145f, 39f, 8f, 26f, skin)
+        block(110f, 66f, 16f, 36f, pantsBrown)
+        block(128f, 66f, 16f, 36f, pantsBrown)
+        block(108f, 101f, 19f, 5f, hair)
+        block(128f, 101f, 19f, 5f, hair)
     }
 }

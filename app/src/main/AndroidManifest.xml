@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <queries>
         <package android:name="com.mojang.minecraftpe" />
+        <package android:name="com.cubiq.app" />
+        <package android:name="org.levimc.launcher" />
     </queries>
 
     <application
