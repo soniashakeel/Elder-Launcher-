@@ -233,7 +233,7 @@ class MainActivity : Activity() {
             addView(label("CREDITS", 17, Palette.white, true))
             gap(10)
             val credits = label(
-                "MAIN DEVELOPER\nMADE BY HAMID | MADE IN PAKISTAN\nCreator of Elder Launcher and Elder Bedrock Engine\n\n" +
+                "MAIN DEVELOPER\nMADE BY HAMID | MADE IN PAKISTAN\nCreator of Elder Launcher, Elder Bedrock Engine, and Elder Java integration\n\n" +
                 "JAVA ENGINE\nCubiq Launcher by VivxKumar07 - https://github.com/VivxKumar07/Cubiq-Launcher\n\n" +
                 "Minecraft by Mojang - Elder Launcher is NOT affiliated with Mojang.\n\n" +
                 "License: GPL-3.0 - https://www.gnu.org/licenses/gpl-3.0.html. Keep Cubiq license headers.",
