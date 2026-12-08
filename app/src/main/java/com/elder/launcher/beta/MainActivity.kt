@@ -2,6 +2,7 @@ package com.elder.launcher.beta
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -14,6 +15,8 @@ import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.Space
 import android.widget.Switch
@@ -67,8 +70,8 @@ class MainActivity : Activity() {
         gap(18)
         when (page) {
             Page.HOME -> homePage()
-            Page.VERSION -> managerPage("Version Manager", "Install & Manage", "Use the installed Cubiq or LeviLauncher engine to manage game versions.")
-            Page.MODS -> managerPage("Mods & Modpacks", "Easy Mods & Manage", "No modpacks are imported. Java mod installation is unavailable until a Java engine is integrated.")
+            Page.VERSION -> managerPage("Version Manager", "Install & Manage", "Java versions are managed in Cubiq Launcher. Bedrock versions are managed by Minecraft.")
+            Page.MODS -> managerPage("Mods & Modpacks", "Easy Mods & Manage", "Java modpacks are managed in Cubiq Launcher. This screen does not install or modify game files.")
             Page.WORLDS -> managerPage("Worlds / Maps", "1 Click Play", "World browsing and import are not enabled in this BETA. Your Minecraft data is not modified.")
             Page.SKINS -> managerPage("Skins & Capes", "Show Your Style", "Skin and cape management is not enabled in this BETA. Sign in or manage content through official Minecraft services.")
             Page.SHADERS -> managerPage("Shaders", "Beautiful Graphics", "Shader installation is not enabled in this BETA.")
@@ -124,13 +127,13 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
             })
             gap(16)
-            addView(actionButton("JAVA", true) {
+            addView(actionButton("JAVA EDITION", true) {
                 showEngineResult(CubiqEngine().launch(this@MainActivity))
             },
                 LinearLayout.LayoutParams(-1, dp(52)))
             gap(8)
-            addView(actionButton("BEDROCK", true) {
-                showEngineResult(LeviLauncherEngine.launch(this@MainActivity))
+            addView(actionButton("BEDROCK EDITION", true) {
+                startActivity(Intent(this@MainActivity, com.elder.launcher.beta.bedrock.BedrockEngineActivity::class.java))
             },
                 LinearLayout.LayoutParams(-1, dp(52)))
         })
@@ -184,21 +187,36 @@ class MainActivity : Activity() {
             ))
             divider()
             addView(label("Mouse mode", 15, Palette.white, true))
-            gap(6)
-            addView(preferenceSwitch(
-                "Auto mouse",
-                "Let the launcher select the mouse mode.",
-                "mouse_auto",
-                true
-            ))
-            addView(preferenceSwitch(
-                "Manual mouse",
-                "Prefer manual mouse control.",
-                "mouse_manual",
-                false
-            ))
+            addView(mouseModePicker())
             addView(label("These preferences are saved locally; game control integration is still in testing.", 12, Palette.muted))
         })
+    }
+
+    private fun mouseModePicker(): View {
+        val automatic = RadioButton(this).apply {
+            id = View.generateViewId()
+            text = "Auto"
+            setTextColor(Palette.white)
+            buttonTintList = android.content.res.ColorStateList.valueOf(Palette.green)
+        }
+        val manual = RadioButton(this).apply {
+            id = View.generateViewId()
+            text = "Manual"
+            setTextColor(Palette.white)
+            buttonTintList = android.content.res.ColorStateList.valueOf(Palette.green)
+        }
+        return RadioGroup(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(automatic)
+            addView(manual)
+            check(if (preferences.getBoolean("mouse_auto", true)) automatic.id else manual.id)
+            setOnCheckedChangeListener { _, checkedId ->
+                preferences.edit()
+                    .putBoolean("mouse_auto", checkedId == automatic.id)
+                    .putBoolean("mouse_manual", checkedId == manual.id)
+                    .apply()
+            }
+        }
     }
 
     private fun settingsPage() {
@@ -215,11 +233,10 @@ class MainActivity : Activity() {
             addView(label("CREDITS", 17, Palette.white, true))
             gap(10)
             val credits = label(
-                "MADE BY HAMID | MADE IN PAKISTAN - Main Developer - BETA Owner\n\n" +
-                    "Java Engine: Cubiq Launcher by VivxKumar07 - https://github.com/VivxKumar07/Cubiq-Launcher\n\n" +
-                    "Bedrock Engine: LeviLauncher-Android by LiteLDev - https://github.com/LiteLDev/LeviLauncher-Android\n\n" +
-                    "Minecraft by Mojang Studios / Microsoft - Elder Launcher is NOT affiliated with Mojang\n\n" +
-                    "License: GPL-3.0 - https://www.gnu.org/licenses/gpl-3.0.html - Keep all original license headers",
+                "MAIN DEVELOPER\nMADE BY HAMID | MADE IN PAKISTAN\nCreator of Elder Launcher and Elder Bedrock Engine\n\n" +
+                "JAVA ENGINE\nCubiq Launcher by VivxKumar07 - https://github.com/VivxKumar07/Cubiq-Launcher\n\n" +
+                "Minecraft by Mojang - Elder Launcher is NOT affiliated with Mojang.\n\n" +
+                "License: GPL-3.0 - https://www.gnu.org/licenses/gpl-3.0.html. Keep Cubiq license headers.",
                 13,
                 Palette.muted
             )
@@ -270,7 +287,7 @@ class MainActivity : Activity() {
         gap(9)
         listOf(
             "High Performance", "Safe & Secure", "Regular Updates",
-            "Official Support", "BUILT FOR MINECRAFT LOVERS", "BETA VERSION"
+            "Official Support", "BUILT FOR MINECRAFT LOVERS"
         ).forEach { text ->
             screen.addView(badge(text, Palette.green, Palette.background))
             gap(6)
@@ -304,11 +321,6 @@ class MainActivity : Activity() {
             isChecked = preferences.getBoolean(key, defaultValue)
             setOnCheckedChangeListener { _, checked ->
                 preferences.edit().putBoolean(key, checked).apply()
-                if (key == "mouse_auto" && checked) {
-                    preferences.edit().putBoolean("mouse_manual", false).apply()
-                } else if (key == "mouse_manual" && checked) {
-                    preferences.edit().putBoolean("mouse_auto", false).apply()
-                }
             }
             buttonTintList = android.content.res.ColorStateList.valueOf(Palette.green)
         })
@@ -472,5 +484,8 @@ private class CharacterBackdrop(context: android.content.Context) : View(context
         block(128f, 66f, 16f, 36f, pantsBrown)
         block(108f, 101f, 19f, 5f, hair)
         block(128f, 101f, 19f, 5f, hair)
+
+        paint.color = 0x880A0A0A.toInt()
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
     }
 }

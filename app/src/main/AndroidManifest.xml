@@ -3,7 +3,6 @@
     <queries>
         <package android:name="com.mojang.minecraftpe" />
         <package android:name="com.cubiq.app" />
-        <package android:name="org.levimc.launcher" />
     </queries>
 
     <application
@@ -21,5 +20,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".bedrock.BedrockEngineActivity"
+            android:exported="false" />
     </application>
 </manifest>

@@ -30,30 +30,6 @@ class CubiqEngine : LauncherEngine {
         )
 }
 
-object LeviLauncherEngine : LauncherEngine {
-    const val PACKAGE_NAME = "org.levimc.launcher"
-    const val MINECRAFT_PACKAGE = "com.mojang.minecraftpe"
-    override val displayName: String = "Bedrock Edition"
-
-    override fun launch(context: Context): EngineResult {
-        val leviResult = launchInstalledApp(
-            context,
-            PACKAGE_NAME,
-            "LeviLauncher Android",
-            "https://github.com/LiteLDev/LeviLauncher-Android/releases"
-        )
-        if (leviResult == EngineResult.Launched) return leviResult
-
-        val minecraftResult = launchInstalledApp(
-            context,
-            MINECRAFT_PACKAGE,
-            "Minecraft Bedrock",
-            "https://play.google.com/store/apps/details?id=$MINECRAFT_PACKAGE"
-        )
-        return if (minecraftResult == EngineResult.Launched) minecraftResult else leviResult
-    }
-}
-
 private fun launchInstalledApp(
     context: Context,
     packageName: String,

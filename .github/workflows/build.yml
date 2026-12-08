@@ -12,7 +12,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository and engine submodules
+      - name: Check out repository and Cubiq source
         uses: actions/checkout@v4
         with:
           submodules: recursive

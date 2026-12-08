@@ -1,6 +1,3 @@
 [submodule "engines/cubiq"]
 	path = engines/cubiq
 	url = https://github.com/VivxKumar07/Cubiq-Launcher.git
-[submodule "engines/levi"]
-	path = engines/levi
-	url = https://github.com/LiteLDev/LeviLauncher-Android.git
