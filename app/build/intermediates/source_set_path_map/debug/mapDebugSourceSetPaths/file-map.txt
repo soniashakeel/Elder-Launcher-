@@ -1,0 +1,7 @@
+com.elder.launcher.beta.app-pngs-0 /workspaces/Elder-Launcher-/app/build/generated/res/pngs/debug
+com.elder.launcher.beta.app-resValues-1 /workspaces/Elder-Launcher-/app/build/generated/res/resValues/debug
+com.elder.launcher.beta.app-packageDebugResources-2 /workspaces/Elder-Launcher-/app/build/intermediates/incremental/debug/packageDebugResources/merged.dir
+com.elder.launcher.beta.app-packageDebugResources-3 /workspaces/Elder-Launcher-/app/build/intermediates/incremental/debug/packageDebugResources/stripped.dir
+com.elder.launcher.beta.app-debug-4 /workspaces/Elder-Launcher-/app/build/intermediates/merged_res/debug/mergeDebugResources
+com.elder.launcher.beta.app-debug-5 /workspaces/Elder-Launcher-/app/src/debug/res
+com.elder.launcher.beta.app-main-6 /workspaces/Elder-Launcher-/app/src/main/res

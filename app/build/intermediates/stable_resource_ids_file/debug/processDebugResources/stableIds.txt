@@ -1,0 +1,3 @@
+com.elder.launcher.beta:style/AppTheme = 0x7f030000
+com.elder.launcher.beta:string/app_name = 0x7f020000
+com.elder.launcher.beta:drawable/ic_launcher = 0x7f010000
