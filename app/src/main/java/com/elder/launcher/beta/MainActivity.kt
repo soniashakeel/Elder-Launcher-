@@ -5,8 +5,6 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -14,6 +12,7 @@ import android.text.method.LinkMovementMethod
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -70,8 +69,8 @@ class MainActivity : Activity() {
         gap(18)
         when (page) {
             Page.HOME -> homePage()
-            Page.VERSION -> managerPage("Version Manager", "Install & Manage", "Java versions are managed in Cubiq Launcher. Bedrock versions are managed by Minecraft.")
-            Page.MODS -> managerPage("Mods & Modpacks", "Easy Mods & Manage", "Java modpacks are managed in Cubiq Launcher. This screen does not install or modify game files.")
+            Page.VERSION -> managerPage("Version Manager", "Install & Manage", "Java versions are managed in Elder Launcher BETA. Bedrock versions are managed by Minecraft.")
+            Page.MODS -> managerPage("Mods & Modpacks", "Easy Mods & Manage", "Java modpacks are managed in Elder Launcher BETA. This screen does not install or modify game files.")
             Page.WORLDS -> managerPage("Worlds / Maps", "1 Click Play", "World browsing and import are not enabled in this BETA. Your Minecraft data is not modified.")
             Page.SKINS -> managerPage("Skins & Capes", "Show Your Style", "Skin and cape management is not enabled in this BETA. Sign in or manage content through official Minecraft services.")
             Page.SHADERS -> managerPage("Shaders", "Beautiful Graphics", "Shader installation is not enabled in this BETA.")
@@ -86,10 +85,13 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             orientation = LinearLayout.HORIZONTAL
         }
-        row.addView(BrandMark(this), LinearLayout.LayoutParams(dp(54), dp(54)))
+        row.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_launcher)
+            contentDescription = "Elder Launcher BETA logo"
+        }, LinearLayout.LayoutParams(dp(54), dp(54)))
         val titleColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         titleColumn.addView(label("ELDER LAUNCHER BETA", 14, Palette.green, true))
-        titleColumn.addView(label("MADE BY HAMID | MADE IN PAKISTAN 🇵🇰", 10, Palette.muted, true))
+        titleColumn.addView(label("MADE BY HAMID | MADE IN PAKISTAN", 10, Palette.muted, true))
         row.addView(titleColumn, LinearLayout.LayoutParams(0, -2, 1f).apply {
             leftMargin = dp(12)
         })
@@ -128,7 +130,7 @@ class MainActivity : Activity() {
             })
             gap(16)
             addView(actionButton("JAVA EDITION", true) {
-                showEngineResult(CubiqEngine().launch(this@MainActivity))
+                showEngineResult(JavaEngine().launch(this@MainActivity))
             },
                 LinearLayout.LayoutParams(-1, dp(52)))
             gap(8)
@@ -234,9 +236,9 @@ class MainActivity : Activity() {
             gap(10)
             val credits = label(
                 "MAIN DEVELOPER\nMADE BY HAMID | MADE IN PAKISTAN\nCreator of Elder Launcher, Elder Bedrock Engine, and Elder Java integration\n\n" +
-                "JAVA ENGINE\nCubiq Launcher by VivxKumar07 - https://github.com/VivxKumar07/Cubiq-Launcher\n\n" +
+                "Java Engine: Cubiq Launcher by VivxKumar07 - https://github.com/VivxKumar07/Cubiq-Launcher\n\n" +
                 "Minecraft by Mojang - Elder Launcher is NOT affiliated with Mojang.\n\n" +
-                "License: GPL-3.0 - https://www.gnu.org/licenses/gpl-3.0.html. Keep Cubiq license headers.",
+                "License: GPL-3.0 - https://www.gnu.org/licenses/gpl-3.0.html.",
                 13,
                 Palette.muted
             )
@@ -281,7 +283,7 @@ class MainActivity : Activity() {
         divider()
         gap(12)
         horizontal().also { row ->
-            row.addView(label("MADE BY HAMID | MADE IN PAKISTAN 🇵🇰", 11, Palette.muted, true))
+            row.addView(label("MADE BY HAMID | MADE IN PAKISTAN", 11, Palette.muted, true))
             screen.addView(row)
         }
         gap(9)
@@ -393,37 +395,6 @@ class MainActivity : Activity() {
         }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-}
-
-private class BrandMark(context: android.content.Context) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val size = minOf(width, height).toFloat()
-        val left = (width - size) / 2f
-        val top = (height - size) / 2f
-        paint.color = Palette.green
-        canvas.drawRoundRect(RectF(left, top, left + size, top + size), size * .2f, size * .2f, paint)
-        paint.color = 0xFF00C96F.toInt()
-        canvas.drawRect(left + size * .1f, top + size * .12f, left + size * .4f, top + size * .37f, paint)
-        canvas.drawRect(left + size * .6f, top + size * .63f, left + size * .9f, top + size * .88f, paint)
-        paint.color = Palette.background
-        canvas.drawRoundRect(RectF(left + size * .13f, top + size * .13f, left + size * .87f, top + size * .87f), size * .12f, size * .12f, paint)
-        paint.color = Palette.green
-        paint.textSize = size * .37f
-        paint.typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
-        canvas.drawText("EL", left + size * .17f, top + size * .57f, paint)
-        paint.color = Palette.green
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = size * .045f
-        val smile = Path().apply {
-            moveTo(left + size * .28f, top + size * .67f)
-            quadTo(left + size * .5f, top + size * .88f, left + size * .73f, top + size * .67f)
-        }
-        canvas.drawPath(smile, paint)
-        paint.style = Paint.Style.FILL
-    }
 }
 
 private class CharacterBackdrop(context: android.content.Context) : View(context) {

@@ -21,14 +21,14 @@ buildscript {
 subprojects {
     if (path == ":app") {
         plugins.withId("com.android.application") {
-            val cubiqLicenseAssets = layout.buildDirectory.dir("generated/cubiq-license-assets")
-            val copyCubiqLicense = tasks.register<Copy>("copyCubiqLicense") {
+            val javaEngineLicenseAssets = layout.buildDirectory.dir("generated/java-engine-license-assets")
+            val copyJavaEngineLicense = tasks.register<Copy>("copyJavaEngineLicense") {
                 from(rootProject.file("engines/cubiq/LICENSE"))
-                into(cubiqLicenseAssets.map { it.dir("licenses") })
-                rename { "Cubiq-GPL-3.0.txt" }
+                into(javaEngineLicenseAssets.map { it.dir("licenses") })
+                rename { "Elder-Java-Engine-GPL-3.0.txt" }
             }
             tasks.matching { it.name == "preBuild" }.configureEach {
-                dependsOn(copyCubiqLicense)
+                dependsOn(copyJavaEngineLicense)
             }
 
             extensions.configure<com.android.build.api.variant.ApplicationAndroidComponentsExtension>(
@@ -47,7 +47,7 @@ subprojects {
                             rootProject.file("engines/bedrock-own/src/main/java").absolutePath
                         )
                         res.directories.add(rootProject.file("app/src/main/res").absolutePath)
-                        assets.directories.add(cubiqLicenseAssets.get().asFile.absolutePath)
+                        assets.directories.add(javaEngineLicenseAssets.get().asFile.absolutePath)
                     }
                     android.sourceSets.getByName("debug").manifest.srcFile(
                         rootProject.file("app/src/integrated/AndroidManifest.xml")

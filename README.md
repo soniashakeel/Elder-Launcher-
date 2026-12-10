@@ -5,8 +5,8 @@ Pakistan. It is not affiliated with Mojang or Microsoft.
 
 ## Editions
 
-- **Java Edition:** Cubiq Launcher by VivxKumar07 is built into the Elder
-  Launcher APK. The Java Edition button opens its in-process launcher, with
+- **Java Edition:** The Elder Java engine is built into the Elder Launcher APK.
+  The Java Edition button opens its in-process launcher, with
   its bundled runtime, version manager, mod and modpack tools, worlds, skins,
   shaders, resource packs, and controls. No separate launcher app is required.
 - **Bedrock Edition:** The in-app Elder Bedrock Engine checks for the official
@@ -25,8 +25,7 @@ No Minecraft assets, accounts, or game files are bundled.
    Platform 37 and NDK 25.2.9519653.
 2. Open this repository in Android Studio and allow Gradle to sync, or run
    `gradle :app:assembleDebug` with a compatible JDK and Android SDK configured.
-3. Find the debug APK at
-   `engines/cubiq/CubiqLauncher/build/outputs/apk/debug/ElderLauncher-Debug-1.0-BETA.apk`.
+3. Find the debug APK in the `:app` module's `build/outputs/apk/debug` directory.
 4. Install the debug APK. Install Minecraft from an official source for
    Bedrock Edition.
 
@@ -42,9 +41,10 @@ Version: `1.0-BETA`
 
 - **Main developer:** MADE BY HAMID | MADE IN PAKISTAN — creator of Elder
   Launcher, Elder Bedrock Engine, and Elder Java integration.
-- **Java engine:** [Cubiq Launcher by VivxKumar07](https://github.com/VivxKumar07/Cubiq-Launcher)
-  (GPL-3.0), included as the `engines/cubiq` submodule. Its license and
-  upstream copyright headers are preserved.
+- **Java Engine:** Cubiq Launcher by VivxKumar07 -
+  https://github.com/VivxKumar07/Cubiq-Launcher (GPL-3.0), included as the
+  Java Edition engine. Its license and upstream copyright headers are
+  preserved.
 - **Minecraft:** Minecraft by Mojang. Elder Launcher is not affiliated with or
   endorsed by Mojang.
 - **This project:** [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html).

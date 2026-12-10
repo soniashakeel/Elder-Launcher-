@@ -16,7 +16,7 @@ interface LauncherEngine {
     fun launch(context: Context): EngineResult
 }
 
-class CubiqEngine : LauncherEngine {
+class JavaEngine : LauncherEngine {
     override val displayName: String = "Java Edition"
 
     override fun launch(context: Context): EngineResult = try {
@@ -29,7 +29,7 @@ class CubiqEngine : LauncherEngine {
     } catch (error: ActivityNotFoundException) {
         EngineResult.Error(
             "Java Edition is unavailable",
-            "The built-in Cubiq launcher activity is missing from this APK."
+            "The built-in Elder Launcher BETA Java engine is unavailable in this APK."
         )
     } catch (error: SecurityException) {
         EngineResult.Error(

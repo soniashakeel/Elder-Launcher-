@@ -1,7 +1,7 @@
 <resources>
     <style name="AppTheme.ElderSplashScreen" parent="@style/AppTheme.SplashScreen">
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher</item>
-        <item name="windowSplashScreenBackground">#0A0A0A</item>
-        <item name="android:statusBarColor">#0A0A0A</item>
+        <item name="windowSplashScreenBackground">@color/elder_background</item>
+        <item name="android:statusBarColor">@color/elder_background</item>
     </style>
 </resources>
