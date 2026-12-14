@@ -14,12 +14,14 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import com.elder.launcher.beta.R;
 
 public final class BedrockEngineActivity extends Activity {
     private static final String MINECRAFT_PACKAGE = "com.mojang.minecraftpe";
@@ -47,8 +49,20 @@ public final class BedrockEngineActivity extends Activity {
         scroll.addView(content);
         setContentView(scroll);
 
-        addText("ELDER BEDROCK ENGINE", 23, GREEN, true);
-        addText("MADE BY HAMID", 13, MUTED, true);
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_launcher);
+        logo.setContentDescription("Elder Launcher BETA logo");
+        header.addView(logo, new LinearLayout.LayoutParams(dp(54), dp(54)));
+        LinearLayout title = new LinearLayout(this);
+        title.setOrientation(LinearLayout.VERTICAL);
+        title.setPadding(dp(12), 0, 0, 0);
+        title.addView(text("ELDER LAUNCHER BETA", 17, GREEN, true));
+        title.addView(text("ELDER BEDROCK ENGINE", 12, MUTED, true));
+        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        content.addView(header);
+        addText("MADE BY HAMID | MADE IN PAKISTAN", 13, MUTED, true);
         addSpace(18);
 
         boolean installed = isMinecraftInstalled();

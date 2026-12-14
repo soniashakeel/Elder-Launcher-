@@ -21,10 +21,10 @@ No Minecraft assets, accounts, or game files are bundled.
 
 ## Build and install
 
-1. Install Android Studio or configure the Android SDK, including Android SDK
-   Platform 37 and NDK 25.2.9519653.
+1. Install Android Studio or configure JDK 17 and the Android SDK, including
+   Android SDK Platform 37 and NDK 25.2.9519653.
 2. Open this repository in Android Studio and allow Gradle to sync, or run
-   `gradle :app:assembleDebug` with a compatible JDK and Android SDK configured.
+   `./gradlew assembleDebug` from the repository root.
 3. Find the debug APK in the `:app` module's `build/outputs/apk/debug` directory.
 4. Install the debug APK. Install Minecraft from an official source for
    Bedrock Edition.
