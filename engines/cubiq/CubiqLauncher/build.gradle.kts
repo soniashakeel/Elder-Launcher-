@@ -42,7 +42,7 @@ fun getKeyFromLocal(envKey: String, fileName: String? = null, default: String? =
 
 android {
     namespace = zalithPackageName
-    compileSdk = 36
+    compileSdk = 37
 
     signingConfigs {
         create("releaseBuild") {
@@ -56,7 +56,7 @@ android {
     defaultConfig {
         applicationId = "com.elder.launcher.beta"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 37
         versionCode = launcherVersionCode
         versionName = launcherVersionName
         manifestPlaceholders["launcher_name"] = launcherAPPName

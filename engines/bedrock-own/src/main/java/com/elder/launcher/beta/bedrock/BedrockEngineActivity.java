@@ -21,7 +21,7 @@ import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
-import com.elder.launcher.beta.R;
+import com.movtery.zalithlauncher.R;
 
 public final class BedrockEngineActivity extends Activity {
     private static final String MINECRAFT_PACKAGE = "com.mojang.minecraftpe";
@@ -59,7 +59,7 @@ public final class BedrockEngineActivity extends Activity {
         title.setOrientation(LinearLayout.VERTICAL);
         title.setPadding(dp(12), 0, 0, 0);
         title.addView(text("ELDER LAUNCHER BETA", 17, GREEN, true));
-        title.addView(text("ELDER BEDROCK ENGINE", 12, MUTED, true));
+        title.addView(text("BEDROCK INTEGRATION", 12, MUTED, true));
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         content.addView(header);
         addText("MADE BY HAMID | MADE IN PAKISTAN", 13, MUTED, true);

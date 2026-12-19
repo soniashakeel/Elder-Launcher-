@@ -32,7 +32,7 @@ jobs:
         run: yes | sdkmanager --licenses
 
       - name: Install Android SDK platform and NDK
-        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;25.2.9519653"
+        run: sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" "ndk;25.2.9519653"
 
       - name: Build Elder Launcher BETA
         run: ./gradlew assembleDebug
@@ -41,5 +41,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: elder-launcher-beta-debug
-          path: engines/cubiq/CubiqLauncher/build/outputs/apk/debug/ElderLauncher-Debug-1.0-BETA.apk
+          path: engines/cubiq/CubiqLauncher/build/outputs/apk/debug/Elder Launcher BETA-Debug-1.0-BETA.apk
           if-no-files-found: error
