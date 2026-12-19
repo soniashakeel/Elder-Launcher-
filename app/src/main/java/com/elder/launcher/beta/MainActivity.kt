@@ -24,6 +24,7 @@ import android.widget.Space
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import com.movtery.zalithlauncher.R
 import java.io.File
 import java.io.IOException
 import java.util.Locale

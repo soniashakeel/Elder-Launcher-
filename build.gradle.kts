@@ -41,19 +41,8 @@ subprojects {
                         versionName = "1.0-BETA"
                     }
 
-                    android.sourceSets.getByName("main").apply {
-                        java.directories.add(rootProject.file("app/src/main/java").absolutePath)
-                        java.directories.add(
-                            rootProject.file("engines/bedrock-own/src/main/java").absolutePath
-                        )
-                        res.directories.add(rootProject.file("app/src/main/res").absolutePath)
-                        assets.directories.add(javaEngineLicenseAssets.get().asFile.absolutePath)
-                    }
-                    android.sourceSets.getByName("debug").manifest.srcFile(
-                        rootProject.file("app/src/integrated/AndroidManifest.xml")
-                    )
-                    android.sourceSets.getByName("release").manifest.srcFile(
-                        rootProject.file("app/src/integrated/AndroidManifest.xml")
+                    android.sourceSets.getByName("main").assets.srcDir(
+                        javaEngineLicenseAssets.get().asFile
                     )
                 }
             }

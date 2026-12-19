@@ -25,7 +25,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "ElderLauncherBeta"
 include(":app")
-project(":app").projectDir = file("engines/cubiq/CubiqLauncher")
+project(":app").projectDir = file("app")
 
 include(":LWJGL", ":LWJGL:patches", ":LWJGL:lwjgl-3.3.3", ":LWJGL:lwjgl-3.4.1")
 project(":LWJGL").projectDir = file("engines/cubiq/LWJGL")
