@@ -7,4 +7,8 @@
 .gradle/
 .kotlin/
 **/build/
+.idea/
+*.class
+*.apk
+*.aab
 local.properties
