@@ -7,10 +7,6 @@ Minecraft-inspired waterfall, stone, and emerald interface.
 - **Version:** `0.1.6-debug` (`versionCode = 2`)
 - **Target / Min SDK:** API 37 / API 24
 
-> **Upgrade note:** Switching `applicationId` from `com.aistudio.elderlauncher.kpmzxq` to
-> `com.elderlauncher` causes Android to treat future installs as a separate app from older preview
-> builds.
-
 ## Features
 
 - Unified Java Edition and Bedrock Edition launch flows.
