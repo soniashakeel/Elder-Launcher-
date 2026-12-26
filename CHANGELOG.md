@@ -13,6 +13,17 @@
   cosmetic re-staging during launch handoff.
 - Added `.aistudio/` and sandbox image dump exclusions to `.gitignore` and removed unused uploaded
   screenshots from `public/assets/aistudio/`.
+- Aligned Android SDK target and GitHub Actions workflow to stable API 36 (`platforms;android-36`)
+  and unified release signing secret names (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`,
+  `KEY_PASSWORD`) with tag-release safeguards against certificate drift.
+- Tightened Java preflight validation to require `libraryJarCount > 0`, `assetsReady`, and `libjli.so`
+  alongside `libjvm.so` (unless executable `bin/java` fallback is present).
+- Encrypted persisted account `accessToken` values at rest with Android Keystore AES-256-GCM and
+  automatic migration for legacy plaintext tokens.
+- Enforced HTTPS-only downloads across redirects in Bedrock storage and counted directory entries
+  against ZIP extraction entry limits for both Bedrock archives and Java worlds.
+- Standardized displayed version badge to `0.1.6-debug`, updated Bedrock preferences toast text,
+  expanded `README.md`, and added `THIRD_PARTY_NOTICES.md`.
 
 ## 0.1.0 — Pre-release
 

@@ -87,14 +87,21 @@ data class JavaPreflightReport(
     val assetsReady: Boolean,
     val missingItems: List<String>
 ) {
+    val nativeRuntimeReady: Boolean
+        get() = libJliFile != null
+
     val runtimeReady: Boolean
-        get() = libJliFile != null || libJvmFile != null || javaBinFile != null
+        get() = nativeRuntimeReady || javaBinFile != null
 
     val gameFilesReady: Boolean
         get() = versionJarFile != null && versionJsonFile != null
 
     val isReadyToLaunch: Boolean
-        get() = runtimeReady && gameFilesReady && (nativeBridgeLoaded || javaBinFile != null)
+        get() = runtimeReady &&
+            gameFilesReady &&
+            libraryJarCount > 0 &&
+            assetsReady &&
+            ((nativeBridgeLoaded && nativeRuntimeReady) || javaBinFile != null)
 }
 
 /**

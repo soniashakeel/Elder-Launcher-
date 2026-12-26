@@ -32,12 +32,12 @@ jobs:
       - name: Set up Android SDK & NDK 25.2
         uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-37 build-tools;36.0.0 ndk;25.2.9519653"
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0 ndk;25.2.9519653"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Prepare debug fallback keystore if missing
+      - name: Validate signing secrets and prepare local CI debug keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -47,10 +47,14 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "Stable signing secrets detected; will sign APK with configured keystore."
             echo "HAS_STABLE_SIGNING=true" >> "$GITHUB_ENV"
+          elif [[ "${GITHUB_REF:-}" == refs/tags/* ]]; then
+            echo "::error::Tag release requires KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD secrets to prevent signing certificate drift."
+            exit 1
           else
-            echo "::notice::Stable signing secrets are not all configured; falling back to a temporary debug keystore for CI builds only."
+            echo "::warning::Stable signing secrets are not all configured; using a temporary debug keystore for this CI run only (certificates will not match across runs)."
             echo "HAS_STABLE_SIGNING=false" >> "$GITHUB_ENV"
           fi
+          # Fresh checkouts do not commit debug.keystore; generate one locally for Gradle debug signing.
           if [ ! -f debug.keystore ]; then
             keytool -genkeypair -v \
               -keystore debug.keystore \

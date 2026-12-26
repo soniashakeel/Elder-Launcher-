@@ -19,9 +19,9 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLDecoder
+import javax.net.ssl.HttpsURLConnection
 import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -568,9 +568,19 @@ object BedrockStorageManager {
         )
     }
 
+    internal fun validateHttpsUrl(rawUrl: String, context: String = "download"): URL {
+        val parsed = runCatching { URL(rawUrl.trim()) }.getOrElse {
+            throw IllegalArgumentException("Invalid $context URL.")
+        }
+        if (!parsed.protocol.equals("https", ignoreCase = true) || parsed.host.isNullOrBlank()) {
+            throw IllegalArgumentException("Only HTTPS ${context}s are allowed.")
+        }
+        return parsed
+    }
+
     /**
-     * Downloads an intercepted HTTPS URL from the CurseForge browser directly into [modsDir]
-     * with safe filename handling, redirects, and atomic temp-to-final promotion.
+     * Downloads an intercepted HTTPS URL directly into [modsDir] with HTTPS-only redirect
+     * verification, safe filename handling, and atomic temp-to-final promotion.
      */
     fun downloadUrlToStorage(
         url: String,
@@ -580,15 +590,18 @@ object BedrockStorageManager {
         userAgent: String? = null,
         onProgress: ((downloadedBytes: Long, totalBytes: Long) -> Unit)? = null
     ): Result<File> = runCatching {
-        if (!url.startsWith("https://", ignoreCase = true) && !url.startsWith("http://", ignoreCase = true)) {
-            throw IllegalArgumentException("Unsupported download URL scheme.")
-        }
+        var currentUrlObj = validateHttpsUrl(url, "download")
+        var currentUrl = currentUrlObj.toString()
         modsDir.mkdirs()
-        var currentUrl = url
         var redirects = 0
-        var conn: HttpURLConnection? = null
+        var conn: HttpsURLConnection? = null
         while (redirects < 8) {
-            val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+            currentUrlObj = validateHttpsUrl(currentUrl, "download")
+            val rawConn = currentUrlObj.openConnection()
+            if (rawConn !is HttpsURLConnection) {
+                throw SecurityException("Insecure non-HTTPS connection blocked.")
+            }
+            val c = rawConn.apply {
                 connectTimeout = 20_000
                 readTimeout = 60_000
                 instanceFollowRedirects = false
@@ -597,9 +610,13 @@ object BedrockStorageManager {
             }
             val code = c.responseCode
             if (code in listOf(301, 302, 303, 307, 308)) {
-                val next = c.getHeaderField("Location") ?: throw IOException("Redirect missing Location header.")
-                currentUrl = URL(URL(currentUrl), next).toString()
+                val next = c.getHeaderField("Location") ?: run {
+                    c.disconnect()
+                    throw IOException("Redirect missing Location header.")
+                }
+                val resolved = URL(currentUrlObj, next).toString()
                 c.disconnect()
+                currentUrl = validateHttpsUrl(resolved, "redirect").toString()
                 redirects++
                 continue
             }
@@ -700,14 +717,16 @@ object BedrockStorageManager {
     fun extractZipSafely(archive: File, destination: File) {
         val canonicalRoot = destination.canonicalFile
         val buffer = ByteArray(IO_BUFFER_BYTES)
-        var entryCount = 0
+        var totalEntries = 0
+        var extractedFileCount = 0
         var totalBytes = 0L
 
         ZipInputStream(BufferedInputStream(archive.inputStream(), IO_BUFFER_BYTES)).use { zis ->
             var entry = zis.nextEntry
             while (entry != null) {
-                if (entryCount >= MAX_ARCHIVE_ENTRIES) {
-                    throw IOException("Archive exceeds safe entry limit ($MAX_ARCHIVE_ENTRIES files).")
+                totalEntries++
+                if (totalEntries > MAX_ARCHIVE_ENTRIES) {
+                    throw IOException("Archive exceeds safe entry limit ($MAX_ARCHIVE_ENTRIES entries).")
                 }
                 val rel = entry.name.replace('\\', '/')
                 if (rel.startsWith('/') || DRIVE_PREFIX_REGEX.containsMatchIn(rel)) {
@@ -740,13 +759,13 @@ object BedrockStorageManager {
                         }
                         dst.flush()
                     }
-                    entryCount++
+                    extractedFileCount++
                 }
                 zis.closeEntry()
                 entry = zis.nextEntry
             }
         }
-        if (entryCount == 0) throw IOException("Archive contains no files.")
+        if (extractedFileCount == 0) throw IOException("Archive contains no files.")
     }
 
     private fun flattenSingleWrapperDir(destination: File) {

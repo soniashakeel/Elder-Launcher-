@@ -105,6 +105,8 @@ class CubiqEngineRuntime : JavaEngineRuntime {
             if (!bridgeLoaded && javaBin == null) add("Cubiq native bridge (libpojavexec.so)")
             if (libJli == null && libJvm == null && javaBin == null) {
                 add("OpenJDK $neededMajor runtime binary (libjli.so, libjvm.so, or bin/java)")
+            } else if (libJvm != null && libJli == null && javaBin == null) {
+                add("OpenJDK $neededMajor launcher library (libjli.so) required alongside libjvm.so")
             }
             if (versionJar == null) add("Version JAR (versions/${spec.version}/${spec.version}.jar)")
             if (versionJson == null) add("Version JSON (versions/${spec.version}/${spec.version}.json)")

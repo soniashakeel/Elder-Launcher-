@@ -1171,7 +1171,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val cfg = _uiState.value.bedrockConfig
         viewModelScope.launch {
             repository.saveBedrockConfig(cfg)
-            if (announce) _snackbarEvents.tryEmit("Bedrock settings saved & applied")
+            if (announce) _snackbarEvents.tryEmit("Bedrock launcher preferences saved")
         }
     }
 

@@ -11,6 +11,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.StatFs
 import android.provider.OpenableColumns
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import com.elderlauncher.core.runtime.LaunchLogSanitizer
 import com.elderlauncher.data.model.AccountType
 import com.elderlauncher.data.model.BedrockAdvancedConfig
@@ -41,8 +44,13 @@ import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.IOException
+import java.security.KeyStore
 import java.util.Locale
 import java.util.zip.ZipInputStream
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 class LauncherRepository(private val context: Context) {
 
@@ -468,12 +476,14 @@ class LauncherRepository(private val context: Context) {
 
     suspend fun loadAccounts(): List<LauncherAccount> = withContext(Dispatchers.IO) {
         val raw = prefs.getString(KEY_ACCOUNTS_JSON, null)
-        val parsed = deserializeAccounts(raw)
+        val (parsed, hadPlaintextToken) = deserializeAccountsWithMigration(raw)
         if (raw != null) {
             val nonSeededAccounts = parsed.filterNot(::isSeededDefaultAccount)
-            if (nonSeededAccounts.size != parsed.size) {
+            if (nonSeededAccounts.size != parsed.size || hadPlaintextToken) {
                 saveAccounts(nonSeededAccounts)
-                saveActiveAccountId(nonSeededAccounts.firstOrNull()?.id.orEmpty())
+                if (nonSeededAccounts.size != parsed.size) {
+                    saveActiveAccountId(nonSeededAccounts.firstOrNull()?.id.orEmpty())
+                }
             }
             return@withContext nonSeededAccounts.map { acct ->
                 acct.copy(
@@ -1011,6 +1021,7 @@ class LauncherRepository(private val context: Context) {
         val canonicalRoot = destination.canonicalFile
         val buffer = ByteArray(IO_BUFFER_BYTES)
         var extractedFiles = 0
+        var totalEntries = 0
         var totalBytes = 0L
 
         try {
@@ -1019,8 +1030,9 @@ class LauncherRepository(private val context: Context) {
             ZipInputStream(BufferedInputStream(rawInput, IO_BUFFER_BYTES)).use { archive ->
                 var entry = archive.nextEntry
                 while (entry != null) {
-                    if (extractedFiles >= MAX_ZIP_ENTRIES) {
-                        throw IOException("Archive exceeds safe entry limit ($MAX_ZIP_ENTRIES files).")
+                    totalEntries++
+                    if (totalEntries > MAX_ZIP_ENTRIES) {
+                        throw IOException("Archive exceeds safe entry limit ($MAX_ZIP_ENTRIES entries).")
                     }
                     val relativePath = entry.name.replace('\\', '/')
                     if (relativePath.startsWith('/') || DRIVE_PREFIX_REGEX.containsMatchIn(relativePath)) {
@@ -1203,6 +1215,74 @@ class LauncherRepository(private val context: Context) {
         private const val MAX_TOTAL_ZIP_BYTES = 500L * 1024 * 1024
         private val DRIVE_PREFIX_REGEX = Regex("^[A-Za-z]:")
 
+        const val ENCRYPTED_TOKEN_PREFIX = "enc:v1:"
+        private const val TOKEN_KEY_ALIAS = "elder_launcher_account_token_v1"
+        private const val ANDROID_KEYSTORE_PROVIDER = "AndroidKeyStore"
+        private const val AES_GCM_TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val GCM_TAG_BITS = 128
+
+        @Volatile
+        private var testOnlyCipherKey: SecretKey? = null
+
+        private fun getOrCreateTokenKey(): SecretKey {
+            if ("robolectric".equals(Build.FINGERPRINT, ignoreCase = true)) {
+                return testOnlyCipherKey ?: synchronized(this) {
+                    testOnlyCipherKey ?: KeyGenerator.getInstance("AES").apply {
+                        init(256)
+                    }.generateKey().also { testOnlyCipherKey = it }
+                }
+            }
+            val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE_PROVIDER).apply { load(null) }
+            val existing = keyStore.getKey(TOKEN_KEY_ALIAS, null) as? SecretKey
+            if (existing != null) return existing
+            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE_PROVIDER)
+            val spec = KeyGenParameterSpec.Builder(
+                TOKEN_KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+            generator.init(spec)
+            return generator.generateKey()
+        }
+
+        internal fun encryptTokenForStorage(plainToken: String): String {
+            if (plainToken.isBlank()) return ""
+            if (plainToken.startsWith(ENCRYPTED_TOKEN_PREFIX)) return plainToken
+            return try {
+                val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
+                cipher.init(Cipher.ENCRYPT_MODE, getOrCreateTokenKey())
+                val iv = cipher.iv
+                val encrypted = cipher.doFinal(plainToken.toByteArray(Charsets.UTF_8))
+                val ivB64 = Base64.encodeToString(iv, Base64.NO_WRAP)
+                val ctB64 = Base64.encodeToString(encrypted, Base64.NO_WRAP)
+                "$ENCRYPTED_TOKEN_PREFIX$ivB64:$ctB64"
+            } catch (e: Exception) {
+                throw SecurityException("Unable to encrypt account token with Android Keystore.", e)
+            }
+        }
+
+        internal fun decryptTokenFromStorage(storedToken: String): Pair<String, Boolean> {
+            if (storedToken.isBlank()) return "" to false
+            if (!storedToken.startsWith(ENCRYPTED_TOKEN_PREFIX)) {
+                // Legacy plaintext token: return decrypted value and signal migration to re-encrypt at rest.
+                return storedToken to true
+            }
+            return runCatching {
+                val payload = storedToken.removePrefix(ENCRYPTED_TOKEN_PREFIX)
+                val sep = payload.indexOf(':')
+                if (sep <= 0 || sep >= payload.lastIndex) return@runCatching ""
+                val iv = Base64.decode(payload.substring(0, sep), Base64.NO_WRAP)
+                val ciphertext = Base64.decode(payload.substring(sep + 1), Base64.NO_WRAP)
+                val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
+                cipher.init(Cipher.DECRYPT_MODE, getOrCreateTokenKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+                String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+            }.getOrDefault("") to false
+        }
+
         fun serializeAccounts(accounts: List<LauncherAccount>): String {
             val arr = JSONArray()
             accounts.forEach { a ->
@@ -1212,7 +1292,7 @@ class LauncherRepository(private val context: Context) {
                         .put("username", a.username)
                         .put("uuid", a.uuid)
                         .put("type", a.type.id)
-                        .put("accessToken", a.accessToken)
+                        .put("accessToken", encryptTokenForStorage(a.accessToken))
                         .put("avatarPresetId", a.avatarPresetId)
                         .put("customAvatarPath", a.customAvatarPath ?: JSONObject.NULL)
                         .put("skinPresetId", a.skinPresetId)
@@ -1227,9 +1307,13 @@ class LauncherRepository(private val context: Context) {
             return arr.toString()
         }
 
-        fun deserializeAccounts(raw: String?): List<LauncherAccount> {
-            if (raw.isNullOrBlank()) return emptyList()
-            return runCatching {
+        fun deserializeAccounts(raw: String?): List<LauncherAccount> =
+            deserializeAccountsWithMigration(raw).first
+
+        internal fun deserializeAccountsWithMigration(raw: String?): Pair<List<LauncherAccount>, Boolean> {
+            if (raw.isNullOrBlank()) return emptyList<LauncherAccount>() to false
+            var needsMigration = false
+            val accounts = runCatching {
                 val arr = JSONArray(raw)
                 buildList {
                     for (i in 0 until arr.length()) {
@@ -1240,13 +1324,15 @@ class LauncherRepository(private val context: Context) {
                         val uuid = o.optString("uuid").trim().ifBlank {
                             com.elderlauncher.core.engine.CubiqJvmCommandBuilder.offlineUuidFor(username)
                         }
+                        val (decryptedToken, wasPlaintext) = decryptTokenFromStorage(o.optString("accessToken", ""))
+                        if (wasPlaintext) needsMigration = true
                         add(
                             LauncherAccount(
                                 id = id,
                                 username = username,
                                 uuid = uuid,
                                 type = type,
-                                accessToken = o.optString("accessToken", ""),
+                                accessToken = decryptedToken,
                                 avatarPresetId = o.optString("avatarPresetId", "avatar_steve")
                                     .ifBlank { "avatar_steve" },
                                 customAvatarPath = o.optString("customAvatarPath").takeIf {
@@ -1270,6 +1356,7 @@ class LauncherRepository(private val context: Context) {
                     }
                 }
             }.getOrDefault(emptyList())
+            return accounts to needsMigration
         }
 
         /**
