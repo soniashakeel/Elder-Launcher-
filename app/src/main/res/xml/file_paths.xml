@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <files-path
+        name="bedrock_storage"
+        path="bedrock_storage/" />
+    <cache-path
+        name="shared_cache"
+        path="." />
+</paths>

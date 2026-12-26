@@ -1,0 +1,6 @@
+{
+  "name": "Elder Launcher",
+  "description": "Elder Launcher is an Android launcher for Minecraft Java Edition (Cubiq engine, Modrinth content browser, Cubiq-style settings, Dressing Room) and Bedrock Edition storage & launch integration. Made by Hamid in Pakistan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

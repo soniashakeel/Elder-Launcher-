@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="elder_background">#FF0A0A0A</color>
+    <color name="elder_surface">#FF121514</color>
+    <color name="elder_card">#FF181C1B</color>
+    <color name="elder_neon_green">#FF00FF8C</color>
+    <color name="elder_gold">#FFFFC857</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>

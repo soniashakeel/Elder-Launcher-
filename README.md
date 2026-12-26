@@ -1,11 +1,103 @@
-<div align="center">
+# Elder Launcher
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Elder Launcher is an Android launcher for Minecraft Java Edition and Bedrock Edition, featuring a
+Minecraft-inspired waterfall, stone, and emerald interface.
 
-  <h1>Built with AI Studio</h2>
+- **Application ID:** `com.elderlauncher`
+- **Version:** `0.1.6-debug` (`versionCode = 2`)
+- **Target / Min SDK:** API 37 / API 24
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+> **Upgrade note:** Switching `applicationId` from `com.aistudio.elderlauncher.kpmzxq` to
+> `com.elderlauncher` causes Android to treat future installs as a separate app from older preview
+> builds.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Features
 
-</div>
+- Unified Java Edition and Bedrock Edition launch flows.
+- `CubiqEngineRuntime` integration for native Java engine hooks (`ZLBridge`, `VMLauncher`, JNI).
+- Dynamic Android/Bionic OpenJDK runtime discovery, one-time background setup, and one-shot repair.
+- Background download manager with persistent mini-bar progress and pause/resume controls.
+- Modrinth-only Java Content Browser covering Mods, Shaders, Resource Packs, and Modpacks, plus local
+  World archive import and Open Directory support.
+- Cubiq-style Java Advanced Settings: renderer backends (`GL4ES`, `ANGLE`, `Zink`, `OSMesa`),
+  GL/Vulkan driver hints, JVM arg & heap presets (including Low-RAM 1.5 GB), per-instance game
+  directory isolation, resolution scaling, fullscreen/notch cutout/orientation controls, console &
+  verbose logging, and sanitized crash/launch log export.
+- Accounts & Sign-In flow plus Dressing Room with bundled Steve/Alex/mob avatars, verbatim Cubiq
+  skins and capes, custom PNG support, and cached bitmap previews.
+- Unified Bedrock storage for add-ons and worlds, including browser downloads and world export.
+- Token-safe launch logging with automatic redaction and repository-backed online token lookup.
+- On-demand `RECORD_AUDIO` permission request only when enabling voice-chat mods, with clear denied
+  fallback feedback.
+
+## Project Layout
+
+```text
+app/src/main/java/com/elderlauncher/
+├── core/
+│   ├── engine/       # Cubiq Java engine bridge and launch specifications
+│   └── runtime/      # OpenJDK installer, downloads, offline auth, log sanitizer, launch config
+├── data/
+│   ├── model/        # Launcher and feature models
+│   └── storage/      # Bedrock storage and Java content managers
+├── ui/
+│   ├── components/
+│   ├── screens/      # Main launcher screens + game/ launch overlay & console drawer
+│   └── theme/
+└── utils/
+```
+
+The `com.movtery.zalithlauncher`, `com.oracle.dalvik`, and `org.lwjgl` packages preserve their
+expected class names for JNI compatibility. Native C/C++ sources live under `app/src/main/jni/`.
+
+## Build
+
+Requirements:
+- JDK 17 or newer (JDK 21 used in CI)
+- Android SDK platform 37
+- Android NDK `25.2.9519653` (required for native `ndk-build` bridges; automatically detected via
+  `ANDROID_NDK_HOME`, `ANDROID_NDK_ROOT`, or `$ANDROID_SDK_ROOT/ndk/25.2.9519653`)
+
+Optional upstream Cubiq/Zalith renderer AAR/JAR dependencies belong in `app/libs/`.
+
+### Gradle Commands
+
+```bash
+# Run Robolectric unit tests (pinned to API 35)
+./gradlew :app:testDebugUnitTest --console=plain
+
+# Build debug APK
+./gradlew :app:assembleDebug --console=plain
+```
+
+The APK output path is `app/build/outputs/apk/debug/app-debug.apk`.
+
+### Android Studio
+
+Open the repository root, let Gradle sync finish, install Android SDK platform 37 and NDK
+`25.2.9519653` through SDK Manager, and run the `app` configuration or `assembleDebug`.
+
+### Stable CI Signing (GitHub Actions)
+
+`.github/workflows/debug-apk-release.yml` produces the APK and a SHA-256 checksum artifact. To sign
+builds with a stable certificate, add these **GitHub Repository Secrets**:
+
+- `KEYSTORE_BASE64` — base64-encoded `.jks` or `.keystore` file
+- `KEYSTORE_PASSWORD` — keystore store password
+- `KEY_ALIAS` — signing key alias
+- `KEY_PASSWORD` — signing key password
+
+If those secrets are not yet configured, CI falls back to a temporary debug keystore so builds stay
+green without committing any private keys to the repository.
+
+## Credits & Attribution
+
+- Java engine integration and `CubiqEngineRuntime` are credited to **Cubiq-Launcher**, licensed
+  under **GPL-3.0**. See [LICENSE](LICENSE) and `app/src/main/assets/licenses/`.
+- Android OpenJDK runtime discovery and packaging are informed by **PojavLauncherTeam** and
+  **ZalithLauncher**.
+- **Made by Hamid**.
+- **Made in Pakistan**.
+
+Minecraft is a trademark of Mojang Studios. Elder Launcher is not affiliated with or endorsed by
+Mojang Studios or Microsoft.

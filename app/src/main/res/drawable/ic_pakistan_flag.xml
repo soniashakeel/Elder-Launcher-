@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="36dp"
+    android:height="24dp"
+    android:viewportWidth="36"
+    android:viewportHeight="24">
+    <!-- White hoist stripe -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M0,0h9v24h-9z" />
+    <!-- Dark green field -->
+    <path
+        android:fillColor="#FF01411C"
+        android:pathData="M9,0h27v24h-27z" />
+    <!-- White crescent -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M22.5,5.5a6.5,6.5 0,1 0,0 13a6.5,6.5 0,1 0,0 -13z" />
+    <path
+        android:fillColor="#FF01411C"
+        android:pathData="M24.2,4.6a5.7,5.7 0,1 0,0 11.4a5.7,5.7 0,1 0,0 -11.4z" />
+    <!-- Five-pointed white star -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M26.8,6.5l0.55,1.7h1.78l-1.44,1.04l0.55,1.7l-1.44,-1.04l-1.44,1.04l0.55,-1.7l-1.44,-1.04h1.78z" />
+</vector>
