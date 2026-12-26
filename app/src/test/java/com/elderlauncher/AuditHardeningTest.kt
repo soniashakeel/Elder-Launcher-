@@ -199,6 +199,44 @@ class AuditHardeningTest {
     }
 
     @Test
+    fun decryptionFailureMarksAccountNeedsReauthAndClearsOnResave() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("elder_beta", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val repo = LauncherRepository(context)
+
+        val badMalformed = LauncherRepository.decryptTokenFromStorage("${LauncherRepository.ENCRYPTED_TOKEN_PREFIX}no-colon-payload")
+        assertTrue(badMalformed.decryptionFailed)
+        assertEquals("", badMalformed.plainToken)
+
+        val corruptJson = """[{"id":"acct_corrupt","username":"CorruptUser","uuid":"55555555-5555-5555-5555-555555555555","type":"ONLINE","accessToken":"${LauncherRepository.ENCRYPTED_TOKEN_PREFIX}AAAA:BBBB","isActiveSession":true}]"""
+        prefs.edit().putString("launcher_accounts_json", corruptJson).commit()
+
+        val loaded = repo.loadAccounts().single()
+        assertTrue("Corrupt encrypted token must flag needsReauth", loaded.needsReauth)
+        assertFalse(loaded.hasValidOnlineToken)
+        assertFalse(loaded.isActiveSession)
+        assertEquals("", loaded.accessToken)
+        assertTrue(loaded.toString().contains("needsReauth=true"))
+
+        val persistedAfterLoad = prefs.getString("launcher_accounts_json", "").orEmpty()
+        assertTrue(persistedAfterLoad.contains("\"needsReauth\":true"))
+        assertFalse(persistedAfterLoad.contains("AAAA:BBBB"))
+
+        // Re-authenticating with a fresh token clears needsReauth and restores valid session.
+        val recovered = loaded.copy(
+            accessToken = "fresh-recovered-token-888",
+            isActiveSession = true,
+            needsReauth = false
+        )
+        repo.saveAccounts(listOf(recovered))
+        val reloaded = repo.loadAccounts().single()
+        assertFalse(reloaded.needsReauth)
+        assertTrue(reloaded.hasValidOnlineToken)
+        assertEquals("fresh-recovered-token-888", reloaded.accessToken)
+    }
+
+    @Test
     fun javaPreflightEnforcesLibrariesAssetsAndLibJliWithLibJvm() {
         val dummy = File("/tmp/dummy")
         val base = JavaPreflightReport(

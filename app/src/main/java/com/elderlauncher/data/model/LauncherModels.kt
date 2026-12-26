@@ -303,14 +303,17 @@ data class LauncherAccount(
     val capePresetId: String = "cape_crimson",
     val customCapePath: String? = null,
     val isActiveSession: Boolean = true,
+    val needsReauth: Boolean = false,
     val lastUsedMs: Long = 0L
 ) {
     val isOffline: Boolean get() = type == AccountType.OFFLINE
-    val hasValidOnlineToken: Boolean get() = type == AccountType.ONLINE && accessToken.isNotBlank()
+    val hasValidOnlineToken: Boolean
+        get() = type == AccountType.ONLINE && !needsReauth && accessToken.isNotBlank()
 
     override fun toString(): String =
         "LauncherAccount(id=$id, username=$username, type=$type, " +
-            "hasToken=${accessToken.isNotBlank()}, skinModel=$skinModel, capePresetId=$capePresetId)"
+            "hasToken=${accessToken.isNotBlank()}, needsReauth=$needsReauth, " +
+            "skinModel=$skinModel, capePresetId=$capePresetId)"
 }
 
 data class StagedCosmetics(

@@ -1,0 +1,153 @@
+name: Build & Publish Signed Release APK
+
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag name (e.g. v0.1.7) when running manually'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release-apk:
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: "25.2.9519653"
+      APK_OUTPUT_DIR: app/build/outputs/apk/release
+      KEYSTORE_PATH: /tmp/elder-release.keystore
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK & NDK 25.2
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0 ndk;25.2.9519653"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Validate release signing secrets & resolve release tag
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          MISSING=""
+          [ -z "${KEYSTORE_BASE64:-}" ] && MISSING="$MISSING KEYSTORE_BASE64"
+          [ -z "${KEYSTORE_PASSWORD:-}" ] && MISSING="$MISSING KEYSTORE_PASSWORD"
+          [ -z "${KEY_ALIAS:-}" ] && MISSING="$MISSING KEY_ALIAS"
+          [ -z "${KEY_PASSWORD:-}" ] && MISSING="$MISSING KEY_PASSWORD"
+          if [ -n "$MISSING" ]; then
+            echo "::error::Missing required release signing secret(s):$MISSING. Release builds refuse to proceed without stable signing credentials."
+            exit 1
+          fi
+
+          if [[ "${GITHUB_REF:-}" == refs/tags/* ]]; then
+            RELEASE_TAG="${GITHUB_REF_NAME}"
+          elif [ -n "${INPUT_TAG:-}" ]; then
+            RELEASE_TAG="${INPUT_TAG}"
+          else
+            VERSION_NAME="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
+            if [ -z "$VERSION_NAME" ]; then
+              echo "::error::Unable to determine release tag. Provide release_tag input or trigger from a v* git tag."
+              exit 1
+            fi
+            RELEASE_TAG="v${VERSION_NAME}"
+          fi
+          echo "RELEASE_TAG=${RELEASE_TAG}" >> "$GITHUB_ENV"
+
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "::error::Decoded keystore at $KEYSTORE_PATH is empty."
+            exit 1
+          fi
+
+          # Fresh checkouts do not commit debug.keystore; generate one locally for Gradle debug unit tests only.
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 365 \
+              -dname "CN=Elder Launcher CI Debug,OU=Android,O=ElderLauncher,C=PK"
+          fi
+
+      - name: Run unit tests (Robolectric API 35)
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_VERSION }}
+        run: ./gradlew :app:testDebugUnitTest --console=plain
+
+      - name: Build Signed Release APK
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_VERSION }}
+          KEYSTORE_PATH: ${{ env.KEYSTORE_PATH }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease --console=plain
+
+      - name: Verify release APK signature & generate SHA-256
+        run: |
+          set -euo pipefail
+          APK_IN="${APK_OUTPUT_DIR}/app-release.apk"
+          if [ ! -f "$APK_IN" ]; then
+            echo "::error::Expected signed release APK at $APK_IN"
+            exit 1
+          fi
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found under $ANDROID_HOME/build-tools"
+            exit 1
+          fi
+          "$APKSIGNER" verify --print-certs "$APK_IN"
+
+          OUT_APK="ElderLauncher-${RELEASE_TAG}-release.apk"
+          cp "$APK_IN" "${APK_OUTPUT_DIR}/${OUT_APK}"
+          cd "$APK_OUTPUT_DIR"
+          sha256sum "$OUT_APK" > "${OUT_APK}.sha256"
+          cat "${OUT_APK}.sha256"
+          echo "RELEASE_APK_FILE=${APK_OUTPUT_DIR}/${OUT_APK}" >> "$GITHUB_ENV"
+          echo "RELEASE_SHA_FILE=${APK_OUTPUT_DIR}/${OUT_APK}.sha256" >> "$GITHUB_ENV"
+
+      - name: Upload release APK and checksum artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: elder-launcher-release-apk
+          path: |
+            ${{ env.RELEASE_APK_FILE }}
+            ${{ env.RELEASE_SHA_FILE }}
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
+          name: Elder Launcher ${{ env.RELEASE_TAG }}
+          generate_release_notes: true
+          files: |
+            ${{ env.RELEASE_APK_FILE }}
+            ${{ env.RELEASE_SHA_FILE }}
+
+      - name: Clean up temporary keystores
+        if: always()
+        run: rm -f "$KEYSTORE_PATH" debug.keystore

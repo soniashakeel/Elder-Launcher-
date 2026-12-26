@@ -1265,22 +1265,33 @@ class LauncherRepository(private val context: Context) {
             }
         }
 
-        internal fun decryptTokenFromStorage(storedToken: String): Pair<String, Boolean> {
-            if (storedToken.isBlank()) return "" to false
+        internal data class TokenDecryptResult(
+            val plainToken: String,
+            val wasLegacyPlaintext: Boolean = false,
+            val decryptionFailed: Boolean = false
+        )
+
+        internal fun decryptTokenFromStorage(storedToken: String): TokenDecryptResult {
+            if (storedToken.isBlank()) return TokenDecryptResult("")
             if (!storedToken.startsWith(ENCRYPTED_TOKEN_PREFIX)) {
                 // Legacy plaintext token: return decrypted value and signal migration to re-encrypt at rest.
-                return storedToken to true
+                return TokenDecryptResult(plainToken = storedToken, wasLegacyPlaintext = true)
             }
-            return runCatching {
+            return try {
                 val payload = storedToken.removePrefix(ENCRYPTED_TOKEN_PREFIX)
                 val sep = payload.indexOf(':')
-                if (sep <= 0 || sep >= payload.lastIndex) return@runCatching ""
-                val iv = Base64.decode(payload.substring(0, sep), Base64.NO_WRAP)
-                val ciphertext = Base64.decode(payload.substring(sep + 1), Base64.NO_WRAP)
-                val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
-                cipher.init(Cipher.DECRYPT_MODE, getOrCreateTokenKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
-                String(cipher.doFinal(ciphertext), Charsets.UTF_8)
-            }.getOrDefault("") to false
+                if (sep <= 0 || sep >= payload.lastIndex) {
+                    TokenDecryptResult(plainToken = "", decryptionFailed = true)
+                } else {
+                    val iv = Base64.decode(payload.substring(0, sep), Base64.NO_WRAP)
+                    val ciphertext = Base64.decode(payload.substring(sep + 1), Base64.NO_WRAP)
+                    val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
+                    cipher.init(Cipher.DECRYPT_MODE, getOrCreateTokenKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+                    TokenDecryptResult(plainToken = String(cipher.doFinal(ciphertext), Charsets.UTF_8))
+                }
+            } catch (_: Exception) {
+                TokenDecryptResult(plainToken = "", decryptionFailed = true)
+            }
         }
 
         fun serializeAccounts(accounts: List<LauncherAccount>): String {
@@ -1301,6 +1312,7 @@ class LauncherRepository(private val context: Context) {
                         .put("capePresetId", a.capePresetId)
                         .put("customCapePath", a.customCapePath ?: JSONObject.NULL)
                         .put("isActiveSession", a.isActiveSession)
+                        .put("needsReauth", a.needsReauth)
                         .put("lastUsedMs", a.lastUsedMs)
                 )
             }
@@ -1324,15 +1336,22 @@ class LauncherRepository(private val context: Context) {
                         val uuid = o.optString("uuid").trim().ifBlank {
                             com.elderlauncher.core.engine.CubiqJvmCommandBuilder.offlineUuidFor(username)
                         }
-                        val (decryptedToken, wasPlaintext) = decryptTokenFromStorage(o.optString("accessToken", ""))
-                        if (wasPlaintext) needsMigration = true
+                        val storedNeedsReauth = o.optBoolean("needsReauth", false)
+                        val tokenResult = decryptTokenFromStorage(o.optString("accessToken", ""))
+                        val accountNeedsReauth = type == AccountType.ONLINE &&
+                            (storedNeedsReauth || tokenResult.decryptionFailed)
+                        if (tokenResult.wasLegacyPlaintext ||
+                            (tokenResult.decryptionFailed && !(type == AccountType.ONLINE && storedNeedsReauth))
+                        ) {
+                            needsMigration = true
+                        }
                         add(
                             LauncherAccount(
                                 id = id,
                                 username = username,
                                 uuid = uuid,
                                 type = type,
-                                accessToken = decryptedToken,
+                                accessToken = if (accountNeedsReauth) "" else tokenResult.plainToken,
                                 avatarPresetId = o.optString("avatarPresetId", "avatar_steve")
                                     .ifBlank { "avatar_steve" },
                                 customAvatarPath = o.optString("customAvatarPath").takeIf {
@@ -1349,7 +1368,8 @@ class LauncherRepository(private val context: Context) {
                                 customCapePath = o.optString("customCapePath").takeIf {
                                     it.isNotBlank() && it != "null"
                                 },
-                                isActiveSession = o.optBoolean("isActiveSession", true),
+                                isActiveSession = if (accountNeedsReauth) false else o.optBoolean("isActiveSession", true),
+                                needsReauth = accountNeedsReauth,
                                 lastUsedMs = o.optLong("lastUsedMs", 0L)
                             )
                         )

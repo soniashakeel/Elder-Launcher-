@@ -510,6 +510,7 @@ private fun ActiveProfileHeroCard(
                 StatusPill(
                     text = when {
                         account.isOffline -> "OFFLINE • LEGACY"
+                        account.needsReauth -> "ONLINE MSA • RE-AUTH REQUIRED"
                         account.hasValidOnlineToken -> "ONLINE MSA • READY"
                         else -> "ONLINE MSA • TOKEN MISSING"
                     },
@@ -734,6 +735,7 @@ private fun AccountsManagementCard(
                         Text(
                             text = when {
                                 account.isOffline -> "Offline • Legacy"
+                                account.needsReauth -> "Online (MSA) • Re-auth required"
                                 account.hasValidOnlineToken -> "Online (MSA) • Token saved"
                                 else -> "Online (MSA) • No token"
                             },

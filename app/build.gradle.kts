@@ -67,12 +67,51 @@ android {
     System.getenv("ANDROID_SDK_ROOT")?.let { "$it/ndk/25.2.9519653" },
     System.getenv("ANDROID_HOME")?.let { "$it/ndk/25.2.9519653" }
   )
-  if (ndkCandidatePaths.any { file(it).isDirectory }) {
+  val hasLocalNdk = ndkCandidatePaths.any { file(it).isDirectory }
+  val isReleaseBuildRequested = gradle.startParameter.taskNames.any { taskName ->
+    val shortName = taskName.substringAfterLast(':')
+    shortName.contains("Release") && (
+      shortName.startsWith("assemble") ||
+        shortName.startsWith("bundle") ||
+        shortName.startsWith("package")
+      )
+  }
+  if (hasLocalNdk) {
     ndkVersion = "25.2.9519653"
     externalNativeBuild {
       ndkBuild {
         path = file("src/main/jni/Android.mk")
       }
+    }
+  } else if (isReleaseBuildRequested) {
+    throw GradleException(
+      "Release builds require Android NDK 25.2.9519653 to compile native JNI bridges " +
+        "(set ANDROID_NDK_HOME, ANDROID_NDK_ROOT, or install ndk;25.2.9519653 under ANDROID_SDK_ROOT/ANDROID_HOME)."
+    )
+  } else {
+    logger.warn(
+      "WARNING: Android NDK 25.2.9519653 not found locally. This debug build is UI-only and will NOT " +
+        "compile native .so bridges (CubiqEngineRuntime / ZLBridge). Install ndk;25.2.9519653 for full runtime builds."
+    )
+  }
+
+  if (isReleaseBuildRequested) {
+    val releaseKeystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
+    val releaseStorePassword = System.getenv("KEYSTORE_PASSWORD") ?: System.getenv("STORE_PASSWORD")
+    val releaseKeyAlias = System.getenv("KEY_ALIAS")
+    val releaseKeyPassword = System.getenv("KEY_PASSWORD")
+    val missingSigning = buildList {
+      if (!file(releaseKeystorePath).isFile) {
+        add("KEYSTORE_PATH (decoded from KEYSTORE_BASE64; missing file: $releaseKeystorePath)")
+      }
+      if (releaseStorePassword.isNullOrBlank()) add("KEYSTORE_PASSWORD")
+      if (releaseKeyAlias.isNullOrBlank()) add("KEY_ALIAS")
+      if (releaseKeyPassword.isNullOrBlank()) add("KEY_PASSWORD")
+    }
+    if (missingSigning.isNotEmpty()) {
+      throw GradleException(
+        "Release build requires signing credentials. Missing: ${missingSigning.joinToString(", ")}"
+      )
     }
   }
   packaging {

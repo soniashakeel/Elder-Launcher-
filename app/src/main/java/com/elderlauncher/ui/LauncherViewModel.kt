@@ -642,6 +642,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             return
         }
+        if (!acct.isOffline && acct.needsReauth) {
+            _uiState.update {
+                it.copy(
+                    activeDialog = NoticeDialog(
+                        title = "Sign-In Required",
+                        message = "Your saved session for ${acct.username} could not be restored from secure storage. Please sign in again before launching online.",
+                        primaryActionLabel = "Open Accounts",
+                        secondaryActionLabel = "Close",
+                        onConfirmNavigate = LauncherScreen.Accounts
+                    )
+                )
+            }
+            return
+        }
         if (state.deviceSpecs.isLowRamDevice) {
             _uiState.update {
                 it.copy(
@@ -1529,6 +1543,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     uuid = newUuid,
                     type = AccountType.OFFLINE,
                     accessToken = "",
+                    needsReauth = false,
                     avatarPresetId = avatarPresetId,
                     customAvatarPath = customAvatarPath,
                     lastUsedMs = System.currentTimeMillis()
@@ -1561,6 +1576,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     uuid = resolvedUuid,
                     type = AccountType.ONLINE,
                     accessToken = accessToken.trim(),
+                    needsReauth = false,
                     avatarPresetId = avatarPresetId,
                     customAvatarPath = customAvatarPath,
                     isActiveSession = accessToken.isNotBlank(),

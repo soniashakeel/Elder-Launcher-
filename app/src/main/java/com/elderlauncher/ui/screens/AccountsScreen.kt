@@ -377,11 +377,16 @@ private fun AccountProfileStoneCard(
     onEdit: () -> Unit
 ) {
     val borderColor = when {
+        account.needsReauth -> AmberGold
         isSelected -> NeonEmerald
         isActive -> NeonEmerald.copy(alpha = 0.72f)
         else -> Color(0xFF696253)
     }
-    val glowColor = if (isSelected || isActive) NeonEmerald else Color.Transparent
+    val glowColor = when {
+        account.needsReauth -> AmberGold
+        isSelected || isActive -> NeonEmerald
+        else -> Color.Transparent
+    }
     val cardBg = if (isSelected) Color(0xFFD0C9B5) else Color(0xFFC1BAA6)
 
     Box(modifier = Modifier.fillMaxWidth()) {
@@ -443,17 +448,24 @@ private fun AccountProfileStoneCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (account.isOffline) {
-                            if (isActive) "Local Account • Connected" else "Local Account"
-                        } else {
-                            if (isActive) "Microsoft Account • Connected" else "Microsoft Account"
+                        text = when {
+                            account.needsReauth -> "Microsoft Account • Sign in again required"
+                            account.isOffline -> if (isActive) "Local Account • Connected" else "Local Account"
+                            else -> if (isActive) "Microsoft Account • Connected" else "Microsoft Account"
                         },
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = Color(0xFF3E3B33),
+                        color = if (account.needsReauth) Color(0xFF8A4B00) else Color(0xFF3E3B33),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (isActive) {
+                    if (account.needsReauth) {
+                        Text(
+                            text = "RE-AUTH REQUIRED",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color(0xFF8A4B00),
+                            maxLines = 1
+                        )
+                    } else if (isActive) {
                         Text(
                             text = "Active Profile",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
@@ -463,13 +475,19 @@ private fun AccountProfileStoneCard(
                     }
                 }
 
-                // Active indicator dot
-                if (isActive || isSelected) {
+                // Active / re-auth indicator dot
+                if (account.needsReauth || isActive || isSelected) {
                     Box(
                         modifier = Modifier
                             .size(12.dp)
                             .clip(CircleShape)
-                            .background(if (isActive) NeonEmerald else AmberGold)
+                            .background(
+                                when {
+                                    account.needsReauth -> AmberGold
+                                    isActive -> NeonEmerald
+                                    else -> AmberGold
+                                }
+                            )
                             .border(1.5.dp, Color(0xFF182A20), CircleShape)
                     )
                 }

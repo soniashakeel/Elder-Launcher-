@@ -442,7 +442,12 @@ fun ActiveAccountChip(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (account.isOffline) "OFFLINE" else if (account.hasValidOnlineToken) "MSA READY" else "MSA TOKEN",
+                        text = when {
+                            account.isOffline -> "OFFLINE"
+                            account.needsReauth -> "SIGN IN"
+                            account.hasValidOnlineToken -> "MSA READY"
+                            else -> "MSA TOKEN"
+                        },
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.6.sp),
                         color = if (account.isOffline) NeonEmerald else AmberGold,
                         fontWeight = FontWeight.Bold,
@@ -557,9 +562,12 @@ fun AccountManagerDialog(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = if (account.isOffline) "Offline • Legacy"
-                                    else if (account.hasValidOnlineToken) "Online (MSA) • Token saved"
-                                    else "Online (MSA) • No token",
+                                    text = when {
+                                        account.isOffline -> "Offline • Legacy"
+                                        account.needsReauth -> "Online (MSA) • Re-auth required"
+                                        account.hasValidOnlineToken -> "Online (MSA) • Token saved"
+                                        else -> "Online (MSA) • No token"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (account.isOffline) MaterialTheme.colorScheme.onSurfaceVariant else AmberGold
                                 )

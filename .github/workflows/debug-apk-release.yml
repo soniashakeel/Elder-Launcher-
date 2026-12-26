@@ -3,7 +3,6 @@ name: Build & Release Debug APK
 on:
   push:
     branches: [ main ]
-    tags: [ 'v*' ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -45,13 +44,10 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "Stable signing secrets detected; will sign APK with configured keystore."
+            echo "Stable signing secrets detected; will sign debug APK with configured keystore."
             echo "HAS_STABLE_SIGNING=true" >> "$GITHUB_ENV"
-          elif [[ "${GITHUB_REF:-}" == refs/tags/* ]]; then
-            echo "::error::Tag release requires KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD secrets to prevent signing certificate drift."
-            exit 1
           else
-            echo "::warning::Stable signing secrets are not all configured; using a temporary debug keystore for this CI run only (certificates will not match across runs)."
+            echo "::warning::Stable signing secrets are not all configured; using a temporary debug keystore for this CI run only. Signed tag releases are handled by .github/workflows/release.yml."
             echo "HAS_STABLE_SIGNING=false" >> "$GITHUB_ENV"
           fi
           # Fresh checkouts do not commit debug.keystore; generate one locally for Gradle debug signing.
