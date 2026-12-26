@@ -3,15 +3,17 @@ package com.elderlauncher.utils
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import android.content.pm.PackageManager
 import android.os.Environment
 import android.provider.DocumentsContract
+import androidx.core.content.FileProvider
 import java.io.File
 
 /**
- * Safely opens a local directory in Android's file manager via `ACTION_VIEW` SAF intents.
+ * Safely opens a local directory in Android's file manager via `content://` `ACTION_VIEW` intents.
  * Returns a structured [DirectoryOpenResult] so callers never crash on Android 11+ scoped storage
- * and can display a Copy Path fallback dialog when no external file manager handles the URI.
+ * (e.g., Samsung My Files) and always show a Copy Path fallback dialog when no external file
+ * manager can browse the target folder directly.
  */
 sealed interface DirectoryOpenResult {
     data class Opened(val path: String) : DirectoryOpenResult
@@ -21,6 +23,10 @@ sealed interface DirectoryOpenResult {
 object DirectoryOpener {
 
     private const val EXTERNAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
+    private const val DIR_READ_WRITE_FLAGS =
+        Intent.FLAG_ACTIVITY_NEW_TASK or
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
     /**
      * Converts a `/storage/emulated/0/...` path into a standard SAF `primary:` document ID.
@@ -37,60 +43,84 @@ object DirectoryOpener {
     }
 
     /**
-     * Attempts to open [directory] via Android's document/file manager intents.
-     * Creates [directory] first if it does not yet exist and is writable.
+     * Returns true when [absolutePath] resides inside app-private storage that external file
+     * managers (such as Samsung My Files on Android 11+) generally block from direct browsing.
+     */
+    fun isAppPrivatePath(absolutePath: String): Boolean {
+        val normalized = absolutePath.replace('\\', '/')
+        return normalized.contains("/Android/data/") ||
+            normalized.contains("/data/user/") ||
+            normalized.contains("/data/data/")
+    }
+
+    /**
+     * Attempts to open [directory] via scoped `FileProvider` `content://` URI first, then SAF
+     * `vnd.android.document/directory` for public shared storage paths. Never exposes raw
+     * `file://` URIs and never silently falls back to opening an unrelated root directory.
      */
     fun openDirectory(context: Context, directory: File): DirectoryOpenResult {
         runCatching { if (!directory.exists()) directory.mkdirs() }
         val absPath = runCatching { directory.canonicalPath }.getOrDefault(directory.absolutePath)
+        val isPrivate = isAppPrivatePath(absPath)
 
-        val extRoot = runCatching { Environment.getExternalStorageDirectory().absolutePath }
-            .getOrDefault("/storage/emulated/0")
-        val docId = toPrimaryDocumentId(absPath, extRoot)
-            ?: toPrimaryDocumentId(absPath, "/storage/emulated/0")
+        val candidates = mutableListOf<Intent>()
 
-        val candidates = buildList {
+        // 1. Scoped FileProvider content:// URI with read+write grants (safe across Android 7–16+)
+        runCatching {
+            FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                directory
+            )
+        }.getOrNull()?.let { contentUri ->
+            candidates.add(
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(contentUri, DocumentsContract.Document.MIME_TYPE_DIR)
+                    addFlags(DIR_READ_WRITE_FLAGS)
+                }
+            )
+        }
+
+        // 2. SAF ExternalStorage document URI for public shared storage directories only
+        if (!isPrivate) {
+            val extRoot = runCatching { Environment.getExternalStorageDirectory().absolutePath }
+                .getOrDefault("/storage/emulated/0")
+            val docId = toPrimaryDocumentId(absPath, extRoot)
+                ?: toPrimaryDocumentId(absPath, "/storage/emulated/0")
             if (docId != null) {
                 val docUri = DocumentsContract.buildDocumentUri(EXTERNAL_STORAGE_AUTHORITY, docId)
-                add(
+                candidates.add(
                     Intent(Intent.ACTION_VIEW).apply {
                         setDataAndType(docUri, DocumentsContract.Document.MIME_TYPE_DIR)
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        addFlags(DIR_READ_WRITE_FLAGS)
                     }
                 )
             }
-            add(
-                Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(Uri.parse("content://$EXTERNAL_STORAGE_AUTHORITY/document/primary%3A"), DocumentsContract.Document.MIME_TYPE_DIR)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }.takeIf { docId != null }
-            )
-            // Fallback generic folder intent used by third-party file managers (e.g. ZArchiver, Solid Explorer)
-            add(
-                Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(Uri.fromFile(directory), "resource/folder")
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-            )
-        }.filterNotNull()
+        }
 
-        // Skip raw file:// intents on Android 7+ if they throw FileUriExposedException, and try SAF first.
+        val pm = context.packageManager
         for (intent in candidates) {
-            if (intent.data?.scheme == "file") {
-                val canHandle = runCatching {
-                    intent.resolveActivity(context.packageManager) != null
-                }.getOrDefault(false)
-                if (!canHandle) continue
+            val handlers = runCatching {
+                pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            }.getOrDefault(emptyList())
+            if (handlers.isEmpty()) continue
+
+            val uri = intent.data
+            if (uri != null && uri.scheme == "content") {
+                handlers.forEach { resolveInfo ->
+                    val pkg = resolveInfo.activityInfo?.packageName ?: return@forEach
+                    runCatching {
+                        context.grantUriPermission(
+                            pkg,
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        )
+                    }
+                }
             }
+
             try {
                 context.startActivity(intent)
-                // If we only had a generic primary: root URI fallback, still show exact path if not matching
-                if (docId == null) {
-                    return DirectoryOpenResult.FallbackNeeded(
-                        path = absPath,
-                        reason = "Android scoped storage restricts direct browsing of app-private folders. Use the path below or copy it."
-                    )
-                }
                 return DirectoryOpenResult.Opened(absPath)
             } catch (_: ActivityNotFoundException) {
                 continue
@@ -101,10 +131,10 @@ object DirectoryOpener {
             }
         }
 
-        val reason = if (absPath.contains("/Android/data/") || absPath.contains("/data/user/")) {
-            "Android 11+ restricts external file managers from opening this app-private folder directly. You can copy the path below."
+        val reason = if (isPrivate) {
+            "Android 11+ restricts file managers like Samsung My Files from opening app-private folders directly. Copy the path below to navigate there."
         } else {
-            "No compatible file manager app was found to open this folder directly. You can copy the path below."
+            "No compatible file manager app was found to open this folder directly. Copy the path below to open it manually."
         }
         return DirectoryOpenResult.FallbackNeeded(path = absPath, reason = reason)
     }

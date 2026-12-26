@@ -3,6 +3,12 @@
     <files-path
         name="bedrock_storage"
         path="bedrock_storage/" />
+    <files-path
+        name="elder_internal_files"
+        path="." />
+    <external-files-path
+        name="elder_external_files"
+        path="." />
     <cache-path
         name="shared_cache"
         path="." />

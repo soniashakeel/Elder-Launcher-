@@ -34,6 +34,7 @@ enum class DownloadPhase(val title: String) {
     CLIENT_JAR("Downloading Minecraft client…"),
     LIBRARIES("Downloading libraries…"),
     ASSETS("Downloading game assets…"),
+    FINALIZING("Verifying & finalizing…"),
     LAUNCHING("Starting Cubiq JVM Engine…"),
     READY("Ready to play"),
     FAILED("Download paused")
@@ -343,30 +344,34 @@ object MojangAutoDownloader {
             fun isComplete(task: DownloadTask): Boolean =
                 if (verifyFiles) isTaskComplete(task) else isTaskPresent(task)
 
-            // 1. Client JAR
+            // 1. Client JAR (overall range 0.30..0.45)
             plan.clientJarTask?.let { clientTask ->
                 if (!isComplete(clientTask)) {
                     downloadBatchParallel(
                         phase = DownloadPhase.CLIENT_JAR,
                         tasks = listOf(clientTask),
                         concurrency = 1,
+                        progressRangeStart = 0.30f,
+                        progressRangeEnd = 0.45f,
                         onProgress = onProgress
                     )
                 }
             }
 
-            // 2. Libraries
+            // 2. Libraries (overall range 0.45..0.72)
             val missingLibs = plan.libraryTasks.filterNot(::isComplete)
             if (missingLibs.isNotEmpty()) {
                 downloadBatchParallel(
                     phase = DownloadPhase.LIBRARIES,
                     tasks = missingLibs,
                     concurrency = PARALLEL_DOWNLOADS,
+                    progressRangeStart = 0.45f,
+                    progressRangeEnd = 0.72f,
                     onProgress = onProgress
                 )
             }
 
-            // 3. Asset index + objects
+            // 3. Asset index + objects (overall range 0.72..0.96)
             val indexFile = File(File(File(gameDir, "assets"), "indexes"), "${plan.assetIndexId}.json")
             val assetIndexUrl = plan.assetIndexUrl
             if (assetIndexUrl != null) {
@@ -382,23 +387,43 @@ object MojangAutoDownloader {
                         phase = DownloadPhase.ASSETS,
                         tasks = listOf(indexTask),
                         concurrency = 1,
+                        progressRangeStart = 0.72f,
+                        progressRangeEnd = 0.75f,
                         onProgress = onProgress
                     )
                 }
             }
 
             if (indexFile.isFile) {
-                val assetTasks = parseAssetObjectTasks(indexFile.readText(), gameDir)
+                val rawIndex = indexFile.readText()
+                val assetTasks = runCatching {
+                    parseAssetObjectTasks(rawIndex, gameDir)
+                }.getOrElse { err ->
+                    throw IOException("Asset index ${plan.assetIndexId}.json is invalid: ${err.localizedMessage ?: "parse error"}")
+                }
                 val missingAssets = assetTasks.filterNot(::isComplete)
                 if (missingAssets.isNotEmpty()) {
                     downloadBatchParallel(
                         phase = DownloadPhase.ASSETS,
                         tasks = missingAssets,
                         concurrency = PARALLEL_DOWNLOADS,
+                        progressRangeStart = 0.75f,
+                        progressRangeEnd = 0.96f,
                         onProgress = onProgress
                     )
                 }
+            } else if (assetIndexUrl != null) {
+                throw IOException("Asset index ${plan.assetIndexId}.json is missing after download.")
             }
+
+            onProgress(
+                DownloadProgress(
+                    phase = DownloadPhase.FINALIZING,
+                    currentFile = "Verifying ${plan.versionId} files…",
+                    fraction = 0.97f,
+                    statusTitle = "Verifying & finalizing…"
+                )
+            )
         }
     }
 
@@ -406,6 +431,8 @@ object MojangAutoDownloader {
         phase: DownloadPhase,
         tasks: List<DownloadTask>,
         concurrency: Int,
+        progressRangeStart: Float,
+        progressRangeEnd: Float,
         onProgress: (DownloadProgress) -> Unit
     ) = coroutineScope {
         val uniqueTasks = tasks.distinctBy { it.targetFile.absolutePath }
@@ -418,6 +445,10 @@ object MojangAutoDownloader {
         val totalBytes = uniqueTasks.sumOf { it.sizeBytes.coerceAtLeast(0L) }
         val startMs = System.currentTimeMillis().coerceAtLeast(1L)
         val lastEmitMs = AtomicLong(0L)
+        val span = (progressRangeEnd - progressRangeStart).coerceAtLeast(0.001f)
+
+        fun scaleFraction(localFrac: Float): Float =
+            (progressRangeStart + localFrac.coerceIn(0f, 0.99f) * span).coerceIn(0f, 0.99f)
 
         uniqueTasks.map { task ->
             async(Dispatchers.IO) {
@@ -431,8 +462,8 @@ object MojangAutoDownloader {
                             if (now - prev >= PROGRESS_EMIT_INTERVAL_MS && lastEmitMs.compareAndSet(prev, now)) {
                                 val elapsedSec = ((now - startMs) / 1000.0).coerceAtLeast(0.1)
                                 val speed = (cur / elapsedSec).toLong()
-                                val frac = if (totalBytes > 0L) {
-                                    (cur.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+                                val localFrac = if (totalBytes > 0L) {
+                                    (cur.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 0.99f)
                                 } else {
                                     doneFiles.get().toFloat() / totalFiles.coerceAtLeast(1).toFloat()
                                 }
@@ -446,7 +477,7 @@ object MojangAutoDownloader {
                                         bytesDownloaded = cur,
                                         totalBytes = totalBytes,
                                         speedBytesPerSec = speed,
-                                        fraction = frac,
+                                        fraction = scaleFraction(localFrac),
                                         activeWorkers = activeWorkers.get().coerceAtLeast(running),
                                         etaSeconds = eta
                                     )
@@ -454,14 +485,12 @@ object MojangAutoDownloader {
                             }
                         }
                         rememberVerifiedFile(task.targetFile, task.expectedSha1)
-                    } finally {
-                        val remaining = activeWorkers.decrementAndGet()
                         val done = doneFiles.incrementAndGet()
                         val cur = downloadedBytes.get()
                         val elapsedSec = ((System.currentTimeMillis() - startMs) / 1000.0).coerceAtLeast(0.1)
                         val speed = (cur / elapsedSec).toLong()
-                        val frac = if (totalBytes > 0L && done < totalFiles) {
-                            (cur.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+                        val localFrac = if (totalBytes > 0L && done < totalFiles) {
+                            (cur.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 0.99f)
                         } else {
                             done.toFloat() / totalFiles.coerceAtLeast(1).toFloat()
                         }
@@ -474,11 +503,13 @@ object MojangAutoDownloader {
                                 bytesDownloaded = cur,
                                 totalBytes = totalBytes,
                                 speedBytesPerSec = speed,
-                                fraction = frac.coerceIn(0f, 1f),
-                                activeWorkers = remaining.coerceAtLeast(0),
+                                fraction = scaleFraction(localFrac),
+                                activeWorkers = (activeWorkers.get() - 1).coerceAtLeast(0),
                                 etaSeconds = computeEtaSeconds(cur, totalBytes, speed)
                             )
                         )
+                    } finally {
+                        activeWorkers.decrementAndGet()
                     }
                 }
             }
@@ -542,60 +573,120 @@ object MojangAutoDownloader {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
+    internal fun promoteDownloadedPartFile(
+        partFile: File,
+        targetFile: File,
+        expectedSizeBytes: Long,
+        expectedSha1: String?,
+        displayName: String
+    ) {
+        if (!partFile.isFile || partFile.length() <= 0L) {
+            runCatching { partFile.delete() }
+            throw IOException("Downloaded file $displayName is empty.")
+        }
+        if (expectedSizeBytes > 0L && partFile.length() != expectedSizeBytes) {
+            val actual = partFile.length()
+            runCatching { partFile.delete() }
+            throw IOException("Size mismatch for $displayName (expected $expectedSizeBytes, got $actual bytes).")
+        }
+        if (!verifySha1(partFile, expectedSha1)) {
+            runCatching { partFile.delete() }
+            throw IOException("SHA-1 verification failed for $displayName.")
+        }
+        val expectedLen = partFile.length()
+        if (targetFile.exists() && !targetFile.delete()) {
+            // Leave existing file for overwrite fallback below
+        }
+        if (!partFile.renameTo(targetFile)) {
+            partFile.copyTo(targetFile, overwrite = true)
+            if (!targetFile.isFile || targetFile.length() != expectedLen) {
+                runCatching { partFile.delete() }
+                throw IOException("Failed to finalize $displayName on disk.")
+            }
+            runCatching { partFile.delete() }
+        }
+    }
+
     suspend fun downloadFileWithRetry(
         task: DownloadTask,
         onBytes: ((Long) -> Unit)? = null
-    ) {
+    ) = withContext(Dispatchers.IO) {
         if (!task.url.startsWith("https://")) {
             throw SecurityException("Refusing non-HTTPS download URL: ${task.url}")
         }
         var lastError: Exception? = null
         repeat(MAX_RETRIES) { attempt ->
+            val partFile = File(task.targetFile.parentFile, ".${task.targetFile.name}.part")
             try {
                 val parent = task.targetFile.parentFile
                 if (parent != null && !parent.exists() && !parent.mkdirs()) {
                     throw IOException("Cannot create directory ${parent.name}")
                 }
-                val partFile = File(task.targetFile.parentFile, ".${task.targetFile.name}.part")
-                val conn = (URL(task.url).openConnection() as HttpURLConnection).apply {
-                    instanceFollowRedirects = true
-                    connectTimeout = CONNECT_TIMEOUT_MS
-                    readTimeout = READ_TIMEOUT_MS
-                    setRequestProperty("User-Agent", "ElderLauncher/1.0 (Android)")
-                    setRequestProperty("Connection", "keep-alive")
-                    setRequestProperty("Accept-Encoding", "identity")
-                }
-                try {
-                    val code = conn.responseCode
+                if (partFile.exists()) runCatching { partFile.delete() }
+
+                var currentUrl = task.url
+                var conn: HttpURLConnection? = null
+                var redirects = 0
+                while (redirects < 8) {
+                    if (!currentUrl.startsWith("https://", ignoreCase = true)) {
+                        throw SecurityException("Refusing non-HTTPS redirect: $currentUrl")
+                    }
+                    val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = false
+                        connectTimeout = CONNECT_TIMEOUT_MS
+                        readTimeout = READ_TIMEOUT_MS
+                        setRequestProperty("User-Agent", "ElderLauncher/1.0 (Android)")
+                        setRequestProperty("Connection", "keep-alive")
+                        setRequestProperty("Accept-Encoding", "identity")
+                    }
+                    val code = c.responseCode
+                    if (code in listOf(301, 302, 303, 307, 308)) {
+                        val next = c.getHeaderField("Location") ?: run {
+                            c.disconnect()
+                            throw IOException("Redirect missing Location header for ${task.displayName}")
+                        }
+                        currentUrl = URL(URL(currentUrl), next).toString()
+                        c.disconnect()
+                        redirects++
+                        continue
+                    }
                     if (code !in 200..299) {
+                        c.disconnect()
                         throw IOException("HTTP $code while downloading ${task.displayName}")
                     }
+                    conn = c
+                    break
+                }
+                val activeConn = conn ?: throw IOException("Too many redirects while downloading ${task.displayName}")
+                try {
                     val buf = ByteArray(IO_BUFFER_BYTES)
-                    BufferedInputStream(conn.inputStream, IO_BUFFER_BYTES).use { input ->
-                        BufferedOutputStream(partFile.outputStream(), IO_BUFFER_BYTES).use { output ->
-                            while (true) {
-                                val read = input.read(buf)
-                                if (read < 0) break
-                                output.write(buf, 0, read)
-                                onBytes?.invoke(read.toLong())
+                    BufferedInputStream(activeConn.inputStream, IO_BUFFER_BYTES).use { input ->
+                        partFile.outputStream().use { fos ->
+                            BufferedOutputStream(fos, IO_BUFFER_BYTES).use { output ->
+                                while (true) {
+                                    val read = input.read(buf)
+                                    if (read < 0) break
+                                    output.write(buf, 0, read)
+                                    onBytes?.invoke(read.toLong())
+                                }
+                                output.flush()
                             }
-                            output.flush()
+                            runCatching { fos.fd.sync() }
                         }
                     }
                 } finally {
-                    conn.disconnect()
+                    activeConn.disconnect()
                 }
-                if (!verifySha1(partFile, task.expectedSha1)) {
-                    partFile.delete()
-                    throw IOException("SHA-1 verification failed for ${task.displayName}")
-                }
-                if (task.targetFile.exists()) task.targetFile.delete()
-                if (!partFile.renameTo(task.targetFile)) {
-                    partFile.copyTo(task.targetFile, overwrite = true)
-                    partFile.delete()
-                }
-                return
+                promoteDownloadedPartFile(
+                    partFile = partFile,
+                    targetFile = task.targetFile,
+                    expectedSizeBytes = task.sizeBytes,
+                    expectedSha1 = task.expectedSha1,
+                    displayName = task.displayName
+                )
+                return@withContext
             } catch (err: Exception) {
+                runCatching { if (partFile.exists()) partFile.delete() }
                 lastError = err
                 if (attempt < MAX_RETRIES - 1) delay(450L * (attempt + 1))
             }

@@ -5,14 +5,25 @@ import androidx.test.core.app.ApplicationProvider
 import com.elderlauncher.core.engine.CubiqRenderer
 import com.elderlauncher.core.engine.JavaLaunchSpec
 import com.elderlauncher.core.engine.JavaPreflightReport
+import com.elderlauncher.core.runtime.BackgroundDownloadManager
+import com.elderlauncher.core.runtime.BackgroundDownloadState
+import com.elderlauncher.core.runtime.BackgroundDownloadStatus
 import com.elderlauncher.core.runtime.CubiqGameLaunchActivity
 import com.elderlauncher.core.runtime.CubiqLaunchConfig
+import com.elderlauncher.core.runtime.DownloadPhase
+import com.elderlauncher.core.runtime.DownloadProgress
 import com.elderlauncher.core.runtime.LaunchLogSanitizer
+import com.elderlauncher.core.runtime.MojangAutoDownloader
 import com.elderlauncher.core.runtime.VersionDownloadRequest
 import com.elderlauncher.data.LauncherRepository
 import com.elderlauncher.data.model.AccountType
 import com.elderlauncher.data.model.LauncherAccount
+import com.elderlauncher.data.model.LauncherScreen
 import com.elderlauncher.data.storage.BedrockStorageManager
+import com.elderlauncher.ui.LauncherViewModel
+import com.elderlauncher.utils.DirectoryOpenResult
+import com.elderlauncher.utils.DirectoryOpener
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -252,5 +263,101 @@ class AuditHardeningTest {
         } finally {
             tempDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun directoryOpenerReturnsFallbackForAppPrivatePathsWithoutThrowing() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertTrue(DirectoryOpener.isAppPrivatePath("/storage/emulated/0/Android/data/com.elderlauncher/files/.minecraft"))
+        assertTrue(DirectoryOpener.isAppPrivatePath("/data/user/0/com.elderlauncher/files/.minecraft"))
+        assertFalse(DirectoryOpener.isAppPrivatePath("/storage/emulated/0/Download/ElderLauncher"))
+
+        val internalDir = File(context.filesDir, ".minecraft/mods").apply { mkdirs() }
+        val result = DirectoryOpener.openDirectory(context, internalDir)
+        assertTrue("Expected FallbackNeeded in Robolectric without file manager handler", result is DirectoryOpenResult.FallbackNeeded)
+        val fallback = result as DirectoryOpenResult.FallbackNeeded
+        assertEquals(internalDir.canonicalPath, fallback.path)
+        assertTrue(fallback.reason.isNotBlank())
+    }
+
+    @Test
+    fun downloadProgressCapsBelow100UntilReadyAndPartPromotionVerifiesFiles() {
+        val runningAtOne = BackgroundDownloadState(
+            status = BackgroundDownloadStatus.RUNNING,
+            progress = DownloadProgress(phase = DownloadPhase.ASSETS, fraction = 1.0f),
+            lastValidFraction = 1.0f
+        )
+        assertTrue(runningAtOne.displayFraction <= BackgroundDownloadManager.MAX_IN_FLIGHT_FRACTION)
+        val readyState = runningAtOne.copy(
+            status = BackgroundDownloadStatus.READY,
+            progress = DownloadProgress(phase = DownloadPhase.READY, fraction = 1.0f)
+        )
+        assertEquals(1.0f, readyState.displayFraction, 0.0001f)
+
+        val tempDir = Files.createTempDirectory("elder_dl_promote_test").toFile()
+        try {
+            val part = File(tempDir, ".test.jar.part").apply { writeBytes("hello-world".toByteArray()) }
+            val target = File(tempDir, "test.jar")
+            val expectedSha1 = MojangAutoDownloader.sha1Hex(part)
+            // Bad SHA-1 must fail and delete .part
+            val badShaResult = runCatching {
+                MojangAutoDownloader.promoteDownloadedPartFile(
+                    partFile = part,
+                    targetFile = target,
+                    expectedSizeBytes = part.length(),
+                    expectedSha1 = "0000000000000000000000000000000000000000",
+                    displayName = "test.jar"
+                )
+            }
+            assertTrue(badShaResult.isFailure)
+            assertFalse(part.exists())
+            assertFalse(target.exists())
+
+            // Valid file promotes atomically and removes .part
+            part.writeBytes("hello-world".toByteArray())
+            MojangAutoDownloader.promoteDownloadedPartFile(
+                partFile = part,
+                targetFile = target,
+                expectedSizeBytes = part.length(),
+                expectedSha1 = expectedSha1,
+                displayName = "test.jar"
+            )
+            assertFalse(part.exists())
+            assertTrue(target.isFile)
+            assertEquals("hello-world", target.readText())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun openAccountsScreenLoadsPersistedAccountsBeforeRouting() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val prefs = app.getSharedPreferences("elder_beta", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val repo = LauncherRepository(app)
+        val saved = LauncherAccount(
+            id = "acct_cold_start",
+            username = "ColdStartHero",
+            uuid = "44444444-4444-4444-4444-444444444444",
+            type = AccountType.OFFLINE
+        )
+        repo.saveAccounts(listOf(saved))
+        repo.saveActiveAccountId(saved.id)
+
+        val vm = LauncherViewModel(app)
+        // Call immediately before async startup finishes populating UI state
+        vm.openAccountsScreen()
+        var attempts = 0
+        while (!vm.uiState.value.accountsLoaded && attempts < 60) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            delay(25L)
+            attempts++
+        }
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(vm.uiState.value.accountsLoaded)
+        assertEquals(LauncherScreen.Accounts, vm.uiState.value.currentScreen)
+        assertEquals(1, vm.uiState.value.accounts.size)
+        assertEquals("acct_cold_start", vm.uiState.value.activeAccountId)
     }
 }

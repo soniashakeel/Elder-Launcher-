@@ -77,6 +77,7 @@ data class LauncherUiState(
     val bedrockInstallations: List<BedrockInstallation> = emptyList(),
     val activeBedrockId: String = "",
     val accounts: List<LauncherAccount> = emptyList(),
+    val accountsLoaded: Boolean = false,
     val activeAccountId: String = "",
     val avatarBitmaps: Map<String, Bitmap> = emptyMap(),
     val showAccountDialog: Boolean = false,
@@ -251,6 +252,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     bedrockInstallations = brList,
                     activeBedrockId = if (brList.any { p -> p.id == activeBr }) activeBr else brList.firstOrNull()?.id.orEmpty(),
                     accounts = loadedAccounts,
+                    accountsLoaded = true,
                     activeAccountId = activeAccount?.id.orEmpty(),
                     javaReadiness = readiness,
                     cubiqStatus = cubiqStatus,
@@ -438,8 +440,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun openAccountsScreen() {
-        val target = if (_uiState.value.accounts.isNotEmpty()) LauncherScreen.Accounts else LauncherScreen.AccountSignIn
-        navigateTo(target)
+        val current = _uiState.value
+        if (current.accountsLoaded) {
+            val target = if (current.accounts.isNotEmpty()) LauncherScreen.Accounts else LauncherScreen.AccountSignIn
+            navigateTo(target)
+            return
+        }
+        viewModelScope.launch {
+            val loadedAccounts = repository.loadAccounts()
+            val storedId = repository.loadActiveAccountId()
+            val activeAccount = loadedAccounts.firstOrNull { it.id == storedId } ?: loadedAccounts.firstOrNull()
+            _uiState.update { state ->
+                state.copy(
+                    accounts = loadedAccounts,
+                    accountsLoaded = true,
+                    activeAccountId = activeAccount?.id.orEmpty()
+                )
+            }
+            loadAllAvatarBitmaps(loadedAccounts)
+            val target = if (loadedAccounts.isNotEmpty()) LauncherScreen.Accounts else LauncherScreen.AccountSignIn
+            navigateTo(target)
+        }
     }
 
     fun openProfile(tab: ProfileTab = ProfileTab.PROFILE) {

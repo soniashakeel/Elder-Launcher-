@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -127,8 +128,12 @@ data class BackgroundDownloadState(
     val displayFraction: Float
         get() = when (status) {
             BackgroundDownloadStatus.READY -> 1f
-            BackgroundDownloadStatus.PAUSED -> lastValidFraction.coerceIn(0f, 1f)
-            else -> progress.fraction.coerceIn(0f, 1f).coerceAtLeast(if (isRunning) lastValidFraction else 0f)
+            BackgroundDownloadStatus.PAUSED -> lastValidFraction.coerceIn(0f, BackgroundDownloadManager.MAX_IN_FLIGHT_FRACTION)
+            else -> progress.fraction
+                .coerceIn(0f, BackgroundDownloadManager.MAX_IN_FLIGHT_FRACTION)
+                .coerceAtLeast(
+                    if (isRunning) lastValidFraction.coerceIn(0f, BackgroundDownloadManager.MAX_IN_FLIGHT_FRACTION) else 0f
+                )
         }
 }
 
@@ -146,6 +151,7 @@ object BackgroundDownloadManager {
     val state: StateFlow<BackgroundDownloadState> = _state.asStateFlow()
 
     private const val MAX_LOG_LINES = 350
+    internal const val MAX_IN_FLIGHT_FRACTION = 0.99f
 
     fun appendLog(line: String) {
         val safeLine = LaunchLogSanitizer.redactSensitiveLine(line)
@@ -254,16 +260,26 @@ object BackgroundDownloadManager {
             )
         }
 
-        activeJob = scope.launch {
+        lateinit var launchedJob: Job
+        launchedJob = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             try {
                 runDownloadPipeline(appContext, request)
             } catch (_: CancellationException) {
                 // Pause or explicit cancel handles final state cleanly.
-            } catch (err: Exception) {
-                val msg = err.localizedMessage ?: "Download interrupted."
+            } catch (err: Throwable) {
+                val msg = err.localizedMessage ?: err.javaClass.simpleName ?: "Download interrupted."
                 failDownload(msg)
+            } finally {
+                if (activeJob === launchedJob) {
+                    activeJob = null
+                }
+                if (_state.value.status == BackgroundDownloadStatus.RUNNING && _state.value.request == request) {
+                    failDownload("Download did not finish cleanly during finalization. Please tap Retry.")
+                }
             }
         }
+        activeJob = launchedJob
+        launchedJob.start()
     }
 
     fun pauseDownload() {
@@ -333,10 +349,16 @@ object BackgroundDownloadManager {
             if (cur.status == BackgroundDownloadStatus.PAUSED || cur.status == BackgroundDownloadStatus.CANCELLED) {
                 cur
             } else {
-                val safeFrac = maxOf(
-                    if (next.phase == DownloadPhase.FAILED) cur.lastValidFraction else next.fraction.coerceIn(0f, 1f),
-                    cur.lastValidFraction.takeIf { next.phase != DownloadPhase.CHECKING } ?: 0f
-                )
+                val cappedNext = if (next.phase == DownloadPhase.READY) {
+                    next.fraction.coerceIn(0f, 1f)
+                } else {
+                    next.fraction.coerceIn(0f, MAX_IN_FLIGHT_FRACTION)
+                }
+                val safeFrac = when {
+                    next.phase == DownloadPhase.FAILED -> cur.lastValidFraction.coerceIn(0f, MAX_IN_FLIGHT_FRACTION)
+                    next.phase == DownloadPhase.CHECKING -> cappedNext
+                    else -> maxOf(cappedNext, cur.lastValidFraction.coerceIn(0f, MAX_IN_FLIGHT_FRACTION))
+                }
                 cur.copy(
                     progress = next.copy(fraction = safeFrac),
                     lastValidFraction = safeFrac
@@ -473,7 +495,10 @@ object BackgroundDownloadManager {
             additionalSearchDirs = searchDirs,
             selectedRuntimeName = request.runtimeName,
             assetManager = appContext.assets,
-            onProgress = { emitProgress(it) },
+            onProgress = { raw ->
+                val scaled = (0.10f + raw.fraction.coerceIn(0f, 0.99f) * 0.20f).coerceIn(0.10f, 0.30f)
+                emitProgress(raw.copy(fraction = scaled))
+            },
             onLog = { appendLog(it) }
         )
 
@@ -512,8 +537,22 @@ object BackgroundDownloadManager {
                 failDownload("Could not complete Minecraft ${request.version} files: ${err.localizedMessage ?: "unknown error"}")
                 return
             }
-            if (!areGameFilesReady(activePlan, gameDir, request.verifyFilesOnLaunch)) {
-                failDownload("Minecraft ${request.version} is still missing required files after download.")
+            emitProgress(
+                DownloadProgress(
+                    phase = DownloadPhase.FINALIZING,
+                    currentFile = "Verifying ${request.version} files…",
+                    statusTitle = "Verifying & finalizing…",
+                    fraction = 0.97f
+                )
+            )
+            val verifiedAfterDownload = runCatching {
+                areGameFilesReady(activePlan, gameDir, request.verifyFilesOnLaunch)
+            }.getOrElse { err ->
+                failDownload("Post-download verification failed for ${request.version}: ${err.localizedMessage ?: "unknown error"}")
+                return
+            }
+            if (!verifiedAfterDownload) {
+                failDownload("Minecraft ${request.version} is still missing required files after verification.")
                 return
             }
         } else {
